@@ -7,6 +7,7 @@ import {
   categories,
   customers,
   adminNotifications,
+  adminPushSubscriptions,
   orderItems,
   orderStatusHistory,
   orders,
@@ -16,6 +17,7 @@ import {
   reviews,
   siteSettings,
 } from "@db/schema";
+import { env } from "./lib/env";
 
 const slugify = (s: string) =>
   s
@@ -58,6 +60,49 @@ const productInput = z.object({
 });
 
 export const adminRouter = createRouter({
+  getPushPublicKey: adminQuery.query(() => {
+    return env.vapidPublicKey;
+  }),
+  registerPushSubscription: adminQuery
+    .input(
+      z.object({
+        endpoint: z.string().url().max(700),
+        keys: z.object({
+          p256dh: z.string().min(1).max(255),
+          auth: z.string().min(1).max(255),
+        }),
+        deviceName: z.string().max(150).optional(),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      await getDb()
+        .insert(adminPushSubscriptions)
+        .values({
+          endpoint: input.endpoint,
+          p256dh: input.keys.p256dh,
+          auth: input.keys.auth,
+          deviceName: input.deviceName ?? null,
+        })
+        .onDuplicateKeyUpdate({
+          set: {
+            p256dh: input.keys.p256dh,
+            auth: input.keys.auth,
+            deviceName: input.deviceName ?? null,
+          },
+        });
+
+      return { success: true };
+    }),
+
+  removePushSubscription: adminQuery
+    .input(z.object({ endpoint: z.string().url().max(700) }))
+    .mutation(async ({ input }) => {
+      await getDb()
+        .delete(adminPushSubscriptions)
+        .where(eq(adminPushSubscriptions.endpoint, input.endpoint));
+
+      return { success: true };
+    }),
   /* ---------------------------- photo library ---------------------------- */
   photoLibrary: adminQuery.query(async () => {
     return getDb().query.photoLibrary.findMany({

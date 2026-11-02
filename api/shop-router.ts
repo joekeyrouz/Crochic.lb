@@ -16,6 +16,7 @@ import {
   reviews,
   siteSettings,
 } from "@db/schema";
+import { sendNewOrderPush } from "./push";
 
 const withImages = {
   images: { orderBy: asc(productImages.sortOrder) },
@@ -357,6 +358,12 @@ export const shopRouter = createRouter({
         });
         return { orderId, orderNumber };
       });
+
+      try {
+        await sendNewOrderPush(result.orderNumber, input.customer.name, total);
+      } catch (error) {
+        console.error("Failed to send admin push notifications:", error);
+      }
 
       return {
         success: true as const,

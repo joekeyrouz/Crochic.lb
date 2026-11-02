@@ -33,4 +33,10 @@ export const env = {
   get smtpPass() {
     return process.env.SMTP_PASS ?? "";
   },
+  get vapidPublicKey() {
+    return required("VAPID_PUBLIC_KEY");
+  },
+  get vapidPrivateKey() {
+    return required("VAPID_PRIVATE_KEY");
+  },
 };

@@ -286,6 +286,24 @@ export const photoLibrary = mysqlTable("photo_library", {
     .$onUpdate(() => new Date()),
 });
 
+export const adminPushSubscriptions = mysqlTable(
+  "admin_push_subscriptions",
+  {
+    id: serial("id").primaryKey(),
+    endpoint: varchar("endpoint", { length: 700 }).notNull(),
+    p256dh: varchar("p256dh", { length: 255 }).notNull(),
+    auth: varchar("auth", { length: 255 }).notNull(),
+    deviceName: varchar("deviceName", { length: 150 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("admin_push_endpoint_unique").on(t.endpoint),
+    index("admin_push_created_idx").on(t.createdAt),
+  ],
+);
+
+export type AdminPushSubscription = typeof adminPushSubscriptions.$inferSelect;
+
 export type PhotoLibraryImage = typeof photoLibrary.$inferSelect;
 export type InsertPhotoLibraryImage = typeof photoLibrary.$inferInsert;
 
