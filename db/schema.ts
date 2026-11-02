@@ -251,6 +251,26 @@ export const reviews = mysqlTable(
   ],
 );
 
+export const adminNotifications = mysqlTable(
+  "admin_notifications",
+  {
+    id: serial("id").primaryKey(),
+    title: varchar("title", { length: 200 }).notNull(),
+    message: text("message").notNull(),
+    type: varchar("type", { length: 50 }).default("new_order").notNull(),
+    orderId: bigint("orderId", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => orders.id, { onDelete: "cascade" }),
+    isRead: boolean("isRead").default(false).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [
+    index("admin_notifications_read_idx").on(t.isRead),
+    index("admin_notifications_created_idx").on(t.createdAt),
+  ],
+);
+
 export const photoLibrary = mysqlTable("photo_library", {
   id: serial("id").primaryKey(),
   url: varchar("url", { length: 500 }).notNull(),
@@ -275,4 +295,5 @@ export type ProductImage = typeof productImages.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderItem = typeof orderItems.$inferSelect;
+export type AdminNotification = typeof adminNotifications.$inferSelect;
 export type Review = typeof reviews.$inferSelect;

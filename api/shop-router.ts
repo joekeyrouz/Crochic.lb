@@ -5,6 +5,7 @@ import { createRouter, publicQuery, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import {
   categories,
+  adminNotifications,
   customers,
   newsletterSubscribers,
   orderItems,
@@ -348,6 +349,12 @@ export const shopRouter = createRouter({
           note: "Order placed — cash on delivery",
         });
 
+        await tx.insert(adminNotifications).values({
+          title: "New order received!",
+          message: `Order ${orderNumber} from ${input.customer.name} — ${total.toFixed(2)} USD`,
+          type: "new_order",
+          orderId,
+        });
         return { orderId, orderNumber };
       });
 

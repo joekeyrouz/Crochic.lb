@@ -6,6 +6,7 @@ import { getDb } from "./queries/connection";
 import {
   categories,
   customers,
+  adminNotifications,
   orderItems,
   orderStatusHistory,
   orders,
@@ -64,6 +65,35 @@ export const adminRouter = createRouter({
     });
   }),
   /* ------------------------------ dashboard ------------------------------ */
+  notifications: adminQuery.query(async () => {
+    return getDb().query.adminNotifications.findMany({
+      orderBy: desc(adminNotifications.createdAt),
+      limit: 20,
+    });
+  }),
+
+  unreadNotificationCount: adminQuery.query(async () => {
+    const [result] = await getDb()
+      .select({
+        count: sql<number>`COUNT(*)`,
+      })
+      .from(adminNotifications)
+      .where(eq(adminNotifications.isRead, false));
+
+    return result.count;
+  }),
+
+  markNotificationRead: adminQuery
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      await getDb()
+        .update(adminNotifications)
+        .set({ isRead: true })
+        .where(eq(adminNotifications.id, input.id));
+
+      return { success: true };
+    }),
+
   stats: adminQuery.query(async () => {
     const db = getDb();
     const [sales] = await db

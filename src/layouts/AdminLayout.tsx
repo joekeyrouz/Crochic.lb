@@ -12,6 +12,7 @@ import {
   Store,
   X,
   Star,
+  Bell,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
@@ -33,6 +34,32 @@ export function AdminLayout() {
   });
   const location = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+
+  const utils = trpc.useUtils();
+
+  const { data: notifications = [] } = trpc.admin.notifications.useQuery(
+    undefined,
+    {
+      refetchInterval: 15000,
+    },
+  );
+
+  const { data: unreadCount = 0 } = trpc.admin.unreadNotificationCount.useQuery(
+    undefined,
+    {
+      refetchInterval: 15000,
+    },
+  );
+
+  const markNotificationRead = trpc.admin.markNotificationRead.useMutation({
+    onSuccess: () => {
+      utils.admin.notifications.invalidate();
+      utils.admin.unreadNotificationCount.invalidate();
+    },
+  });
+
   const { data: hasAdminSession, isLoading: isAdminSessionLoading } =
     trpc.auth.adminSessionStatus.useQuery();
 
@@ -156,10 +183,10 @@ export function AdminLayout() {
         </div>
       </aside>
       <main className="min-w-0 px-4 py-5 sm:px-6 lg:flex-1 lg:p-8 xl:p-12">
-        <div className="mb-5 flex items-center justify-between lg:hidden">
+        <div className="mb-5 flex items-center justify-between">
           <button
             type="button"
-            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-crochic-blush bg-white px-3 text-sm"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-crochic-blush bg-white px-3 text-sm lg:hidden"
             aria-label="Open admin menu"
             aria-expanded={mobileNavOpen}
             onClick={() => setMobileNavOpen(true)}
@@ -167,7 +194,75 @@ export function AdminLayout() {
             <Menu className="size-4" />
             Menu
           </button>
-          <span className="font-display text-lg text-crochic-dark">Studio</span>
+
+          <span className="font-display text-lg text-crochic-dark lg:hidden">
+            Studio
+          </span>
+
+          <div className="relative ml-auto">
+            <button
+              type="button"
+              aria-label="Notifications"
+              aria-expanded={notificationsOpen}
+              onClick={() => setNotificationsOpen((open) => !open)}
+              className="relative inline-flex size-11 items-center justify-center rounded-md border border-crochic-blush bg-white text-crochic-dark hover:bg-crochic-blush/20"
+            >
+              <Bell className="size-5" />
+              {unreadCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-full bg-crochic-rose text-[10px] text-white">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              )}
+            </button>
+
+            {notificationsOpen && (
+              <div className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-md border border-crochic-blush bg-white p-3 shadow-xl">
+                <h3 className="mb-3 font-display text-lg text-crochic-dark">
+                  Notifications
+                </h3>
+
+                {notifications.length === 0 ? (
+                  <p className="py-5 text-center text-sm text-crochic-muted">
+                    No notifications yet.
+                  </p>
+                ) : (
+                  <div className="max-h-80 space-y-2 overflow-y-auto">
+                    {notifications.map((notification) => (
+                      <button
+                        key={notification.id}
+                        type="button"
+                        onClick={() => {
+                          if (!notification.isRead) {
+                            markNotificationRead.mutate({
+                              id: notification.id,
+                            });
+                          }
+                        }}
+                        className={cn(
+                          "w-full rounded-sm p-3 text-left transition-colors hover:bg-crochic-cream",
+                          notification.isRead
+                            ? "bg-white"
+                            : "bg-crochic-blush/20",
+                        )}
+                      >
+                        <p className="text-sm font-medium text-crochic-dark">
+                          {notification.title}
+                        </p>
+                        <p className="mt-1 text-xs text-crochic-muted">
+                          {notification.message}
+                        </p>
+                        {!notification.isRead && (
+                          <span className="mt-2 block text-[10px] uppercase tracking-wider text-crochic-rose">
+                            New · Click to mark as read
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
         <Outlet />
       </main>
