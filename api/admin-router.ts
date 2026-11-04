@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, sql, like, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter, adminQuery } from "./middleware";
 import { getDb } from "./queries/connection";
+import { sendOrderStatusEmail } from "./order-email";
 import {
   categories,
   customers,
@@ -465,6 +466,14 @@ export const adminRouter = createRouter({
     )
     .mutation(async ({ input }) => {
       const db = getDb();
+
+      let emailDetails: {
+        customerEmail: string;
+        customerName: string;
+        orderNumber: string;
+        status: "confirmed" | "shipped";
+      } | null = null;
+
       await db.transaction(async (tx) => {
         const existingOrder = await tx.query.orders.findFirst({
           where: eq(orders.id, input.id),
@@ -524,6 +533,7 @@ export const adminRouter = createRouter({
             where: eq(orderItems.orderId, input.id),
           });
           const quantitiesByProduct = new Map<number, number>();
+
           for (const item of items) {
             quantitiesByProduct.set(
               item.productId,
@@ -566,7 +576,33 @@ export const adminRouter = createRouter({
               ? `Delivery fee confirmed: ${input.deliveryFee.toFixed(2)}`
               : undefined),
         });
+
+        if (
+          statusChanged &&
+          (input.status === "confirmed" || input.status === "shipped")
+        ) {
+          const customer = await tx.query.customers.findFirst({
+            where: eq(customers.id, existingOrder.customerId),
+          });
+
+          if (customer) {
+            emailDetails = {
+              customerEmail: customer.email,
+              customerName: customer.name,
+              orderNumber: existingOrder.orderNumber,
+              status: input.status,
+            };
+          }
+        }
       });
+
+      if (emailDetails) {
+        try {
+          await sendOrderStatusEmail(emailDetails);
+        } catch (error) {
+          console.error("[admin] Failed to send order status email:", error);
+        }
+      }
 
       return { success: true };
     }),
