@@ -6,6 +6,7 @@ import { getDb } from "./queries/connection";
 import {
   categories,
   adminNotifications,
+  customOrderRequests,
   customers,
   newsletterSubscribers,
   orderItems,
@@ -375,6 +376,190 @@ export const shopRouter = createRouter({
       };
     }),
 
+  checkoutCustomRequest: authedQuery
+    .input(
+      z.object({
+        requestId: z.number().int().positive(),
+        customer: z.object({
+          name: z.string().min(2),
+          email: z.string().email(),
+          phone: z.string().min(5),
+          address: z.string().min(3),
+          city: z.string().min(2),
+          country: z.string().min(2),
+          notes: z.string().optional(),
+        }),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const settings = await getSettingsMap();
+      const deliveryEnabled = settings.delivery_enabled === "true";
+      const deliveryFee = deliveryEnabled
+        ? Number(settings.delivery_fee ?? 0)
+        : 0;
+
+      const email = ctx.user.email?.trim().toLowerCase();
+      if (!email || email !== input.customer.email.trim().toLowerCase()) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Your checkout email must match your account email.",
+        });
+      }
+
+      const result = await db.transaction(async (tx) => {
+        const request = await tx.query.customOrderRequests.findFirst({
+          where: and(
+            eq(customOrderRequests.id, input.requestId),
+            eq(customOrderRequests.status, "accepted"),
+          ),
+        });
+
+        if (!request) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "This custom request is not available for ordering.",
+          });
+        }
+
+        const customer = await tx.query.customers.findFirst({
+          where: eq(customers.id, request.customerId),
+        });
+
+        if (!customer || customer.email.trim().toLowerCase() !== email) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "This custom request does not belong to your account.",
+          });
+        }
+
+        await tx
+          .update(customers)
+          .set({
+            name: input.customer.name,
+            phone: input.customer.phone,
+            address: input.customer.address,
+            city: input.customer.city,
+            country: input.customer.country,
+          })
+          .where(eq(customers.id, customer.id));
+
+        if (request.orderId !== null) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "This custom request has already been ordered.",
+          });
+        }
+
+        if (request.quotedPrice === null) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "This custom request does not have an approved price.",
+          });
+        }
+
+        const unit = Number(request.quotedPrice);
+        const subtotal = unit * request.quantity;
+        const total = subtotal + deliveryFee;
+        const orderNumber = `CC-${Date.now().toString(36).toUpperCase()}`;
+
+        const [createdOrder] = await tx
+          .insert(orders)
+          .values({
+            orderNumber,
+            customerId: customer.id,
+            subtotal: subtotal.toFixed(2),
+            deliveryFee: deliveryFee.toFixed(2),
+            total: total.toFixed(2),
+            paymentMethod: "cod",
+            notes: [
+              `Custom crochet request #${request.id}`,
+              request.description,
+              request.preferredColor
+                ? `Preferred color: ${request.preferredColor}`
+                : "",
+              request.preferredSize
+                ? `Preferred size: ${request.preferredSize}`
+                : "",
+              request.estimatedDays
+                ? `Estimated completion: ${request.estimatedDays} days`
+                : "",
+              input.customer.notes ?? "",
+            ]
+              .filter(Boolean)
+              .join("\n\n"),
+          })
+          .$returningId();
+
+        await tx.insert(orderItems).values({
+          orderId: createdOrder.id,
+          productId: null,
+          customOrderRequestId: request.id,
+          productName: `Custom Crochet Request #${request.id}`,
+          unitPrice: unit.toFixed(2),
+          quantity: request.quantity,
+          lineTotal: subtotal.toFixed(2),
+        });
+
+        await tx.insert(orderStatusHistory).values({
+          orderId: createdOrder.id,
+          status: "pending",
+          note: "Custom order placed — cash on delivery",
+        });
+
+        await tx.insert(adminNotifications).values({
+          title: "New custom order received!",
+          message: `Order ${orderNumber} — ${input.customer.name} — ${total.toFixed(2)} USD`,
+          type: "new_order",
+          orderId: createdOrder.id,
+        });
+
+        const [updateResult] = await tx
+          .update(customOrderRequests)
+          .set({
+            status: "ordered",
+            orderId: createdOrder.id,
+          })
+          .where(
+            and(
+              eq(customOrderRequests.id, request.id),
+              eq(customOrderRequests.status, "accepted"),
+              sql`${customOrderRequests.orderId} IS NULL`,
+            ),
+          );
+
+        if (updateResult.affectedRows !== 1) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "This custom request has already been ordered.",
+          });
+        }
+
+        return {
+          orderId: createdOrder.id,
+          orderNumber,
+          total,
+        };
+      });
+
+      try {
+        await sendNewOrderPush(
+          result.orderNumber,
+          input.customer.name,
+          result.total,
+        );
+      } catch (error) {
+        console.error("Failed to send admin push notifications:", error);
+      }
+
+      return {
+        success: true as const,
+        ...result,
+        deliveryEnabled,
+        deliveryMessage: settings.delivery_message,
+      };
+    }),
+
   myOrders: authedQuery.query(async ({ ctx }) => {
     const email = ctx.user.email?.toLowerCase().trim();
     if (!email) return [];
@@ -446,7 +631,8 @@ export const shopRouter = createRouter({
       ...order,
       items: order.items.map((item) => ({
         ...item,
-        imageUrl: imagesMap[item.productId] ?? null,
+        imageUrl:
+          item.productId === null ? null : (imagesMap[item.productId] ?? null),
         review: reviewsByOrderItemId.get(item.id) ?? null,
       })),
     }));

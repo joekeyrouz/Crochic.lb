@@ -134,6 +134,39 @@ export const customers = mysqlTable(
   (t) => [index("customers_email_idx").on(t.email)],
 );
 
+export const customOrderRequests = mysqlTable(
+  "custom_order_requests",
+  {
+    id: serial("id").primaryKey(),
+    customerId: int("customerId").notNull(),
+    description: text("description").notNull(),
+    preferredColor: varchar("preferredColor", { length: 120 }),
+    preferredSize: varchar("preferredSize", { length: 120 }),
+    quantity: int("quantity").default(1).notNull(),
+    photoKey: varchar("photoKey", { length: 500 }).notNull(),
+    status: mysqlEnum("status", ["pending", "accepted", "rejected", "ordered"])
+      .default("pending")
+      .notNull(),
+    quotedPrice: decimal("quotedPrice", { precision: 10, scale: 2 }),
+    estimatedDays: int("estimatedDays"),
+    orderId: bigint("orderId", { mode: "number", unsigned: true }).references(
+      () => orders.id,
+      { onDelete: "set null" },
+    ),
+    adminNotes: text("adminNotes"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index("custom_order_requests_customer_idx").on(t.customerId),
+    index("custom_order_requests_status_idx").on(t.status),
+    index("custom_order_requests_created_idx").on(t.createdAt),
+  ],
+);
+
 export const orders = mysqlTable(
   "orders",
   {
@@ -179,9 +212,13 @@ export const orderItems = mysqlTable(
     orderId: bigint("orderId", { mode: "number", unsigned: true })
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),
-    productId: bigint("productId", { mode: "number", unsigned: true })
-      .notNull()
-      .references(() => products.id),
+    productId: bigint("productId", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => products.id),
+    customOrderRequestId: int("customOrderRequestId", {
+      unsigned: true,
+    }).references(() => customOrderRequests.id, { onDelete: "set null" }),
     productName: varchar("productName", { length: 200 }).notNull(),
     unitPrice: decimal("unitPrice", { precision: 10, scale: 2 }).notNull(),
     quantity: int("quantity").notNull(),
@@ -301,6 +338,9 @@ export const adminPushSubscriptions = mysqlTable(
     index("admin_push_created_idx").on(t.createdAt),
   ],
 );
+
+export type CustomOrderRequest = typeof customOrderRequests.$inferSelect;
+export type InsertCustomOrderRequest = typeof customOrderRequests.$inferInsert;
 
 export type AdminPushSubscription = typeof adminPushSubscriptions.$inferSelect;
 

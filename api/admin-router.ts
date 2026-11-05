@@ -17,7 +17,9 @@ import {
   products,
   reviews,
   siteSettings,
+  customOrderRequests,
 } from "@db/schema";
+import { getPrivateImageUrl } from "./lib/r2";
 import { env } from "./lib/env";
 
 const slugify = (s: string) =>
@@ -61,6 +63,85 @@ const productInput = z.object({
 });
 
 export const adminRouter = createRouter({
+  /* -------------------------- custom requests -------------------------- */
+  customRequests: adminQuery.query(async () => {
+    const requests = await getDb().query.customOrderRequests.findMany({
+      orderBy: desc(customOrderRequests.createdAt),
+    });
+
+    return Promise.all(
+      requests.map(async (request) => {
+        const customer = await getDb().query.customers.findFirst({
+          where: eq(customers.id, request.customerId),
+        });
+
+        return {
+          ...request,
+          customer,
+          photoUrl: await getPrivateImageUrl(request.photoKey),
+        };
+      }),
+    );
+  }),
+
+  reviewCustomRequest: adminQuery
+    .input(
+      z.object({
+        id: z.number().int().positive(),
+        status: z.enum(["accepted", "rejected"]),
+        quotedPrice: z.number().positive().optional(),
+        estimatedDays: z
+          .number()
+          .int()
+          .positive()
+          .max(365)
+          .nullable()
+          .optional(),
+        adminNotes: z.string().max(5000).nullable().optional(),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      if (input.status === "accepted" && input.quotedPrice === undefined) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Enter a price before accepting the request.",
+        });
+      }
+
+      const db = getDb();
+
+      const existing = await db.query.customOrderRequests.findFirst({
+        where: eq(customOrderRequests.id, input.id),
+        columns: { id: true, status: true },
+      });
+
+      if (!existing) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Custom request not found.",
+        });
+      }
+
+      if (existing.status !== "pending") {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "This request has already been reviewed.",
+        });
+      }
+
+      await db
+        .update(customOrderRequests)
+        .set({
+          status: input.status,
+          quotedPrice:
+            input.status === "accepted" ? String(input.quotedPrice) : null,
+          estimatedDays: input.estimatedDays ?? null,
+          adminNotes: input.adminNotes ?? null,
+        })
+        .where(eq(customOrderRequests.id, input.id));
+
+      return { success: true };
+    }),
   getPushPublicKey: adminQuery.query(() => {
     return env.vapidPublicKey;
   }),
@@ -535,6 +616,8 @@ export const adminRouter = createRouter({
           const quantitiesByProduct = new Map<number, number>();
 
           for (const item of items) {
+            if (item.productId === null) continue;
+
             quantitiesByProduct.set(
               item.productId,
               (quantitiesByProduct.get(item.productId) ?? 0) + item.quantity,

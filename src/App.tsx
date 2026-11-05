@@ -22,10 +22,13 @@ import AdminProducts from "./pages/admin/Products";
 import AdminProductEdit from "./pages/admin/ProductEdit";
 import AdminCategories from "./pages/admin/Categories";
 import AdminOrders from "./pages/admin/Orders";
+import AdminCustomRequests from "./pages/admin/CustomRequests";
 import AdminOrderDetail from "./pages/admin/OrderDetail";
 import AdminCustomers from "./pages/admin/Customers";
 import AdminSettings from "./pages/admin/Settings";
 import AdminReviews from "./pages/admin/Reviews";
+import CustomRequest from "./pages/CustomRequest";
+import CustomRequestCheckout from "./pages/CustomRequestCheckout";
 
 export default function App() {
   return (
@@ -40,6 +43,11 @@ export default function App() {
         <Route path="/checkout" element={<Checkout />} />
         <Route path="/order-success/:orderNumber" element={<OrderSuccess />} />
         <Route path="/my-orders" element={<MyOrders />} />
+        <Route path="/custom-request" element={<CustomRequest />} />
+        <Route
+          path="/custom-request/checkout/:id"
+          element={<CustomRequestCheckout />}
+        />
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/faq" element={<FAQ />} />
@@ -56,6 +64,7 @@ export default function App() {
         <Route path="products/:id" element={<AdminProductEdit />} />
         <Route path="categories" element={<AdminCategories />} />
         <Route path="orders" element={<AdminOrders />} />
+        <Route path="custom-requests" element={<AdminCustomRequests />} />
         <Route path="orders/:id" element={<AdminOrderDetail />} />
         <Route path="customers" element={<AdminCustomers />} />
         <Route path="settings" element={<AdminSettings />} />

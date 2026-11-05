@@ -13,6 +13,7 @@ import {
   X,
   Star,
   Bell,
+  Palette,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ const NAV = [
   { to: "/admin/products", label: "Products", icon: Package },
   { to: "/admin/categories", label: "Collections", icon: FolderOpen },
   { to: "/admin/orders", label: "Orders", icon: ShoppingBag },
+  { to: "/admin/custom-requests", label: "Custom Requests", icon: Palette },
   { to: "/admin/customers", label: "Customers", icon: Users },
   { to: "/admin/settings", label: "Settings", icon: SettingsIcon },
   { to: "/admin/reviews", label: "Reviews", icon: Star },
