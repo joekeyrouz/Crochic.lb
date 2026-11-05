@@ -72,6 +72,24 @@ export async function getPrivateImageUrl(key: string, expiresIn = 300) {
   return getSignedUrl(r2, command, { expiresIn });
 }
 
+export async function getPrivateImage(key: string) {
+  const response = await r2.send(
+    new GetObjectCommand({
+      Bucket: bucketName,
+      Key: key,
+    }),
+  );
+
+  if (!response.Body) {
+    throw new Error("Stored image has no response body");
+  }
+
+  return {
+    body: await response.Body.transformToByteArray(),
+    contentType: response.ContentType,
+  };
+}
+
 export async function deleteImage(key: string) {
   await r2.send(
     new DeleteObjectCommand({

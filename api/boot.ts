@@ -8,6 +8,11 @@ import { env } from "./lib/env";
 import { createGoogleCallbackHandler, createGoogleLoginHandler } from "./auth";
 import { getProductImage, uploadProductImage } from "./product-images";
 import { uploadCustomRequestImage } from "./custom-request-images";
+import {
+  getAdminCustomGalleryImage,
+  getPublishedCustomGalleryImage,
+  uploadCustomGalleryImage,
+} from "./custom-gallery-images";
 import { Paths } from "@contracts/constants";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
@@ -17,6 +22,9 @@ app.get(Paths.googleLogin, createGoogleLoginHandler());
 app.get(Paths.googleCallback, createGoogleCallbackHandler());
 app.post("/api/admin/product-images", uploadProductImage);
 app.post("/api/custom-request-images", uploadCustomRequestImage);
+app.post("/api/admin/custom-gallery-images", uploadCustomGalleryImage);
+app.get("/api/admin/custom-gallery-images/:id", getAdminCustomGalleryImage);
+app.get("/api/custom-gallery-images/:id", getPublishedCustomGalleryImage);
 app.get("/api/product-images/:filename", getProductImage);
 app.use("/api/trpc/*", async (c) => {
   return fetchRequestHandler({

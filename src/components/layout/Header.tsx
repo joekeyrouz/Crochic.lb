@@ -29,6 +29,7 @@ const NAV = [
   { to: "/shop", label: "Shop" },
   { to: "/shop/lip-balm-charms", label: "Collections" },
   { to: "/about", label: "About" },
+  { to: "/custom-orders", label: "Custom Orders" },
   { to: "/faq", label: "FAQ" },
   { to: "/contact", label: "Contact" },
 ];

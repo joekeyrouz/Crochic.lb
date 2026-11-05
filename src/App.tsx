@@ -29,6 +29,8 @@ import AdminSettings from "./pages/admin/Settings";
 import AdminReviews from "./pages/admin/Reviews";
 import CustomRequest from "./pages/CustomRequest";
 import CustomRequestCheckout from "./pages/CustomRequestCheckout";
+import CustomGallery from "./pages/CustomGallery";
+import AdminCustomGallery from "./pages/admin/CustomGallery";
 
 export default function App() {
   return (
@@ -44,6 +46,7 @@ export default function App() {
         <Route path="/order-success/:orderNumber" element={<OrderSuccess />} />
         <Route path="/my-orders" element={<MyOrders />} />
         <Route path="/custom-request" element={<CustomRequest />} />
+        <Route path="/custom-orders" element={<CustomGallery />} />
         <Route
           path="/custom-request/checkout/:id"
           element={<CustomRequestCheckout />}
@@ -65,6 +68,7 @@ export default function App() {
         <Route path="categories" element={<AdminCategories />} />
         <Route path="orders" element={<AdminOrders />} />
         <Route path="custom-requests" element={<AdminCustomRequests />} />
+        <Route path="custom-gallery" element={<AdminCustomGallery />} />
         <Route path="orders/:id" element={<AdminOrderDetail />} />
         <Route path="customers" element={<AdminCustomers />} />
         <Route path="settings" element={<AdminSettings />} />

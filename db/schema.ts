@@ -323,6 +323,23 @@ export const photoLibrary = mysqlTable("photo_library", {
     .$onUpdate(() => new Date()),
 });
 
+export const customGalleryImages = mysqlTable(
+    "custom_gallery_images",
+    {
+      id: serial("id").primaryKey(),
+      title: varchar("title", { length: 200 }).notNull(),
+      description: text("description"),
+      imageKey: varchar("imageKey", { length: 500 }).notNull().unique(),
+      isPublished: boolean("isPublished").default(false).notNull(),
+      sortOrder: int("sortOrder").default(0).notNull(),
+      createdAt: timestamp("createdAt").defaultNow().notNull(),
+      updatedAt: timestamp("updatedAt")
+        .defaultNow()
+        .notNull()
+        .$onUpdate(() => new Date()),
+    },
+);
+
 export const adminPushSubscriptions = mysqlTable(
   "admin_push_subscriptions",
   {

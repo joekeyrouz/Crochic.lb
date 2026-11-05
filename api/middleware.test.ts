@@ -40,3 +40,31 @@ describe("admin session authorization", () => {
     await expect(caller.auth.adminSession()).resolves.toBe(true);
   });
 });
+
+describe("custom gallery authorization", () => {
+  it("rejects unauthenticated gallery administration", async () => {
+    const caller = appRouter.createCaller({
+      req: new Request("http://localhost/api/trpc"),
+      resHeaders: new Headers(),
+      user: undefined,
+      authMethod: undefined,
+    });
+
+    await expect(caller.admin.customGalleryImages()).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    } satisfies Partial<TRPCError>);
+  });
+
+  it("rejects admin-role users without password-based admin authentication", async () => {
+    const caller = appRouter.createCaller({
+      req: new Request("http://localhost/api/trpc"),
+      resHeaders: new Headers(),
+      user: adminUser,
+      authMethod: "google",
+    });
+
+    await expect(caller.admin.customGalleryImages()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    } satisfies Partial<TRPCError>);
+  });
+});

@@ -242,6 +242,58 @@ function Featured() {
   );
 }
 
+/* ---------------------------- Custom orders ----------------------------- */
+function CustomOrdersGallery() {
+  const { data: images } = trpc.customGallery.published.useQuery();
+  if (!images?.length) return null;
+
+  return (
+    <section className="py-24">
+      <div className="container-crochic">
+        <Reveal className="mb-12 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="eyebrow mb-3">Made for you</p>
+            <h2 className="font-display text-4xl sm:text-5xl">
+              A little custom inspiration
+            </h2>
+          </div>
+          <Link
+            to="/custom-orders"
+            className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.16em] link-underline"
+          >
+            View All Custom Orders <ArrowRight className="h-4 w-4" />
+          </Link>
+        </Reveal>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
+          {images.slice(0, 4).map((image, index) => (
+            <Reveal key={image.id} delay={index * 0.08}>
+              <Link to="/custom-orders" className="group block">
+                <div className="aspect-[4/5] overflow-hidden bg-crochic-blush/20">
+                  <img
+                    src={image.imageUrl}
+                    alt={image.title}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                  />
+                </div>
+                <h3 className="mt-3 font-display text-xl">{image.title}</h3>
+              </Link>
+            </Reveal>
+          ))}
+        </div>
+        <Reveal className="mt-10 text-center">
+          <Link
+            to="/custom-request"
+            className="inline-block bg-crochic-dark px-8 py-4 text-xs uppercase tracking-[0.18em] text-crochic-cream transition-colors hover:bg-crochic-rose"
+          >
+            Request Something Similar
+          </Link>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
 /* ------------------------------- Story ----------------------------------- */
 function Story() {
   const ref = useRef<HTMLDivElement>(null);
@@ -542,6 +594,7 @@ export function HomeSections() {
       <BrandStatement />
       <Collections />
       <Featured />
+      <CustomOrdersGallery />
       <Story />
       <WhyCroChic />
       <Testimonials />

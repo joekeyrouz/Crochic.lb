@@ -7,6 +7,7 @@ import { sendOrderStatusEmail } from "./order-email";
 import {
   categories,
   customers,
+  customGalleryImages,
   adminNotifications,
   adminPushSubscriptions,
   orderItems,
@@ -19,7 +20,7 @@ import {
   siteSettings,
   customOrderRequests,
 } from "@db/schema";
-import { getPrivateImageUrl } from "./lib/r2";
+import { deleteImage, getPrivateImageUrl } from "./lib/r2";
 import { env } from "./lib/env";
 
 const slugify = (s: string) =>
@@ -63,6 +64,156 @@ const productInput = z.object({
 });
 
 export const adminRouter = createRouter({
+  customGalleryImages: adminQuery.query(async () => {
+    const images = await getDb().query.customGalleryImages.findMany({
+      orderBy: [
+        asc(customGalleryImages.sortOrder),
+        desc(customGalleryImages.createdAt),
+      ],
+    });
+
+    return Promise.all(
+      images.map(async (image) => ({
+        ...image,
+        imageUrl: `/api/admin/custom-gallery-images/${image.id}`,
+      })),
+    );
+  }),
+
+  createCustomGalleryImage: adminQuery
+    .input(
+      z.object({
+        title: z.string().trim().min(1).max(200),
+        description: z.string().trim().max(5000).nullable(),
+        imageKey: z
+          .string()
+          .regex(
+            /^custom-gallery\/[0-9a-f-]{36}\.(jpg|png|webp|gif)$/,
+            "Invalid gallery image.",
+          ),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const [created] = await getDb()
+        .insert(customGalleryImages)
+        .values({
+          title: input.title,
+          description: input.description || null,
+          imageKey: input.imageKey,
+        })
+        .$returningId();
+
+      return { id: created.id };
+    }),
+
+  updateCustomGalleryImage: adminQuery
+    .input(
+      z.object({
+        id: z.number().int().positive(),
+        title: z.string().trim().min(1).max(200),
+        description: z.string().trim().max(5000).nullable(),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [result] = await db
+        .update(customGalleryImages)
+        .set({
+          title: input.title,
+          description: input.description || null,
+        })
+        .where(eq(customGalleryImages.id, input.id));
+
+      if (result.affectedRows !== 1) {
+        const existing = await db.query.customGalleryImages.findFirst({
+          where: eq(customGalleryImages.id, input.id),
+          columns: { id: true },
+        });
+        if (existing) return { success: true };
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Gallery image not found.",
+        });
+      }
+
+      return { success: true };
+    }),
+
+  setCustomGalleryImagePublished: adminQuery
+    .input(
+      z.object({
+        id: z.number().int().positive(),
+        isPublished: z.boolean(),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [result] = await db
+        .update(customGalleryImages)
+        .set({ isPublished: input.isPublished })
+        .where(eq(customGalleryImages.id, input.id));
+
+      if (result.affectedRows !== 1) {
+        const existing = await db.query.customGalleryImages.findFirst({
+          where: eq(customGalleryImages.id, input.id),
+          columns: { id: true },
+        });
+        if (existing) return { success: true };
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Gallery image not found.",
+        });
+      }
+
+      return { success: true };
+    }),
+
+  deleteCustomGalleryImage: adminQuery
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const image = await db.query.customGalleryImages.findFirst({
+        where: eq(customGalleryImages.id, input.id),
+      });
+
+      if (!image) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Gallery image not found.",
+        });
+      }
+
+      const [result] = await db
+        .delete(customGalleryImages)
+        .where(
+          and(
+            eq(customGalleryImages.id, image.id),
+            eq(customGalleryImages.imageKey, image.imageKey),
+          ),
+        );
+
+      if (result.affectedRows !== 1) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Gallery image could not be safely deleted. Refresh and try again.",
+        });
+      }
+
+      try {
+        await deleteImage(image.imageKey);
+      } catch (error) {
+        console.error("Custom gallery R2 image deletion failed:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message:
+            "The gallery entry was deleted, but its stored image could not be removed. Contact support to clean up the unused image.",
+          cause: error,
+        });
+      }
+
+      return { success: true };
+    }),
+
   /* -------------------------- custom requests -------------------------- */
   customRequests: adminQuery.query(async () => {
     const requests = await getDb().query.customOrderRequests.findMany({

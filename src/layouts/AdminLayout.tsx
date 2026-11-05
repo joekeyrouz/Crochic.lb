@@ -14,6 +14,7 @@ import {
   Star,
   Bell,
   Palette,
+  ImagePlus,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,7 @@ const NAV = [
   { to: "/admin/categories", label: "Collections", icon: FolderOpen },
   { to: "/admin/orders", label: "Orders", icon: ShoppingBag },
   { to: "/admin/custom-requests", label: "Custom Requests", icon: Palette },
+  { to: "/admin/custom-gallery", label: "Custom Gallery", icon: ImagePlus },
   { to: "/admin/customers", label: "Customers", icon: Users },
   { to: "/admin/settings", label: "Settings", icon: SettingsIcon },
   { to: "/admin/reviews", label: "Reviews", icon: Star },
