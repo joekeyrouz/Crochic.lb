@@ -61,7 +61,7 @@ export function CartDrawer() {
                   {items.map((item) => (
                     <motion.li
                       layout
-                      key={item.productId}
+                      key={item.configurationKey}
                       className="flex gap-4"
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
@@ -90,20 +90,32 @@ export function CartDrawer() {
                             {item.name}
                           </Link>
                           <button
-                            onClick={() => removeItem(item.productId)}
+                            onClick={() => removeItem(item.configurationKey)}
                             aria-label={`Remove ${item.name}`}
                             className="text-crochic-muted hover:text-crochic-rose"
                           >
                             <X className="w-4 h-4" />
                           </button>
                         </div>
+                        {item.selections.length > 0 && (
+                          <ul className="mt-1 space-y-0.5 text-[11px] text-crochic-muted">
+                            {item.selections.map((selection) => (
+                              <li key={`${selection.groupId}:${selection.optionId}`}>
+                                {selection.optionName}
+                                {selection.optionPrice > 0
+                                  ? ` +${formatPrice(selection.optionPrice, currency)}`
+                                  : " Free"}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                         <div className="mt-2 flex items-center justify-between">
                           <div className="flex items-center border border-crochic-blush">
                             <button
                               className="p-1.5"
                               onClick={() =>
                                 updateQuantity(
-                                  item.productId,
+                                  item.configurationKey,
                                   item.quantity - 1,
                                 )
                               }
@@ -118,7 +130,7 @@ export function CartDrawer() {
                               className="p-1.5"
                               onClick={() =>
                                 updateQuantity(
-                                  item.productId,
+                                  item.configurationKey,
                                   item.quantity + 1,
                                 )
                               }

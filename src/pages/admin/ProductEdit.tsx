@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   ImagePlus,
+  Plus,
   Star,
   Trash2,
   X,
@@ -50,7 +51,7 @@ const EMPTY: FormState = {
   seoDescription: "",
 };
 
-const TABS = ["Basics", "Pricing & stock", "Images", "Details & SEO"] as const;
+const TABS = ["Basics", "Pricing & stock", "Images", "Details & SEO", "Add-ons"] as const;
 
 export default function AdminProductEdit() {
   const { id } = useParams();
@@ -113,6 +114,16 @@ export default function AdminProductEdit() {
 
   const saveMutation = trpc.admin.saveProduct.useMutation();
   const updateMutation = trpc.admin.updateProduct.useMutation();
+  const { data: addOnGroups = [] } = trpc.admin.productAddOns.useQuery(
+    { productId: Number(id) },
+    { enabled: !isNew },
+  );
+  const createGroup = trpc.admin.createProductAddOnGroup.useMutation();
+  const updateGroup = trpc.admin.updateProductAddOnGroup.useMutation();
+  const deleteGroup = trpc.admin.deleteProductAddOnGroup.useMutation();
+  const createOption = trpc.admin.createProductAddOnOption.useMutation();
+  const updateOption = trpc.admin.updateProductAddOnOption.useMutation();
+  const deleteOption = trpc.admin.deleteProductAddOnOption.useMutation();
 
   const isSaving = saveMutation.isPending || updateMutation.isPending;
 
@@ -703,6 +714,285 @@ export default function AdminProductEdit() {
               onChange={(event) => set("seoDescription", event.target.value)}
             />
           </div>
+        </div>
+      )}
+
+      {tab === "Add-ons" && (
+        <div className="space-y-6">
+          {isNew ? (
+            <Alert>
+              <AlertTitle>Save the product first</AlertTitle>
+              <AlertDescription>
+                Create and save the product before configuring add-on groups.
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  className="flex items-center gap-2 bg-crochic-dark text-crochic-cream px-5 py-3 text-xs uppercase tracking-[0.14em]"
+                  onClick={async () => {
+                    try {
+                      await createGroup.mutateAsync({
+                        productId: Number(id),
+                        name: "New add-on group",
+                        description: "",
+                        selectionType: "single",
+                        required: false,
+                        minSelections: 0,
+                        maxSelections: 1,
+                        sortOrder: addOnGroups.length,
+                        active: true,
+                      });
+                      await utils.admin.productAddOns.invalidate();
+                    } catch (error) {
+                      setAlert({
+                        variant: "destructive",
+                        title: "Could Not Add Group",
+                        message: error instanceof Error ? error.message : "Failed to add the group.",
+                      });
+                    }
+                  }}
+                >
+                  <Plus className="w-4 h-4" />
+                  Add group
+                </button>
+              </div>
+
+              {addOnGroups.length === 0 && (
+                <p className="text-sm text-crochic-muted italic">
+                  This product has no add-on groups.
+                </p>
+              )}
+
+              {addOnGroups.map((group) => (
+                <section key={group.id} className="border border-crochic-blush p-5 space-y-4">
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className={label}>Group name</label>
+                      <input
+                        className={input}
+                        defaultValue={group.name}
+                        onBlur={(event) =>
+                          updateGroup.mutateAsync({
+                            id: group.id,
+                            name: event.target.value,
+                            description: group.description,
+                            selectionType: group.selectionType,
+                            required: group.required,
+                            minSelections: group.minSelections,
+                            maxSelections: group.selectionType === "single" ? 1 : group.maxSelections,
+                            sortOrder: group.sortOrder,
+                            active: group.active,
+                          }).then(() => utils.admin.productAddOns.invalidate()).catch((error) =>
+                            setAlert({ variant: "destructive", title: "Update Failed", message: error.message }),
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className={label}>Selection type</label>
+                        <select
+                          className={input}
+                          defaultValue={group.selectionType}
+                          onChange={(event) =>
+                            updateGroup.mutateAsync({
+                              id: group.id,
+                              name: group.name,
+                              description: group.description,
+                              selectionType: event.target.value as "single" | "multiple" | "inclusion",
+                              required: group.required,
+                              minSelections: group.minSelections,
+                              maxSelections: event.target.value === "single" ? 1 : group.maxSelections,
+                              sortOrder: group.sortOrder,
+                              active: group.active,
+                            }).then(() => utils.admin.productAddOns.invalidate()).catch((error) =>
+                              setAlert({ variant: "destructive", title: "Update Failed", message: error.message }),
+                            )
+                          }
+                        >
+                          <option value="single">Single</option>
+                          <option value="multiple">Multiple</option>
+                          <option value="inclusion">Optional inclusion</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className={label}>Active</label>
+                        <select
+                          className={input}
+                          defaultValue={group.active ? "yes" : "no"}
+                          onChange={(event) =>
+                            updateGroup.mutateAsync({
+                              id: group.id,
+                              name: group.name,
+                              description: group.description,
+                              selectionType: group.selectionType,
+                              required: group.required,
+                              minSelections: group.minSelections,
+                              maxSelections: group.selectionType === "single" ? 1 : group.maxSelections,
+                              sortOrder: group.sortOrder,
+                              active: event.target.value === "yes",
+                            }).then(() => utils.admin.productAddOns.invalidate()).catch((error) =>
+                              setAlert({ variant: "destructive", title: "Update Failed", message: error.message }),
+                            )
+                          }
+                        >
+                          <option value="yes">Enabled</option>
+                          <option value="no">Disabled</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-3 gap-4">
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        defaultChecked={group.required}
+                        onChange={(event) =>
+                          updateGroup.mutateAsync({
+                            id: group.id,
+                            name: group.name,
+                            description: group.description,
+                            selectionType: group.selectionType,
+                            required: event.target.checked,
+                            minSelections: event.target.checked
+                              ? Math.max(1, group.minSelections)
+                              : group.minSelections,
+                            maxSelections: group.selectionType === "single" ? 1 : group.maxSelections,
+                            sortOrder: group.sortOrder,
+                            active: group.active,
+                          }).then(() => utils.admin.productAddOns.invalidate()).catch((error) =>
+                            setAlert({ variant: "destructive", title: "Update Failed", message: error.message }),
+                          )
+                        }
+                        className="accent-crochic-rose"
+                      />
+                      Required
+                    </label>
+                  </div>
+
+                  <div className="space-y-3">
+                    {group.options.map((option) => (
+                      <div key={option.id} className="grid sm:grid-cols-[1fr_120px_100px_auto] gap-3 items-end">
+                        <div>
+                          <label className={label}>Option name</label>
+                          <input
+                            className={input}
+                            defaultValue={option.name}
+                            onBlur={(event) =>
+                              updateOption.mutateAsync({
+                                id: option.id,
+                                name: event.target.value,
+                                description: option.description,
+                                image: option.image,
+                                additionalPrice: Number(option.additionalPrice),
+                                catalogProductId: option.catalogProductId,
+                                active: option.active,
+                                sortOrder: option.sortOrder,
+                              }).then(() => utils.admin.productAddOns.invalidate()).catch((error) =>
+                                setAlert({ variant: "destructive", title: "Update Failed", message: error.message }),
+                              )
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className={label}>Additional price</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            className={input}
+                            defaultValue={option.additionalPrice}
+                            onBlur={(event) =>
+                              updateOption.mutateAsync({
+                                id: option.id,
+                                name: option.name,
+                                description: option.description,
+                                image: option.image,
+                                additionalPrice: Number(event.target.value),
+                                catalogProductId: option.catalogProductId,
+                                active: option.active,
+                                sortOrder: option.sortOrder,
+                              }).then(() => utils.admin.productAddOns.invalidate()).catch((error) =>
+                                setAlert({ variant: "destructive", title: "Update Failed", message: error.message }),
+                              )
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className={label}>Active</label>
+                          <select
+                            className={input}
+                            defaultValue={option.active ? "yes" : "no"}
+                            onChange={(event) =>
+                              updateOption.mutateAsync({
+                                id: option.id,
+                                name: option.name,
+                                description: option.description,
+                                image: option.image,
+                                additionalPrice: Number(option.additionalPrice),
+                                catalogProductId: option.catalogProductId,
+                                active: event.target.value === "yes",
+                                sortOrder: option.sortOrder,
+                              }).then(() => utils.admin.productAddOns.invalidate()).catch((error) =>
+                                setAlert({ variant: "destructive", title: "Update Failed", message: error.message }),
+                              )
+                            }
+                          >
+                            <option value="yes">Enabled</option>
+                            <option value="no">Disabled</option>
+                          </select>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${option.name}`}
+                          className="mb-1 p-3 text-crochic-muted hover:text-red-700"
+                          onClick={async () => {
+                            await deleteOption.mutateAsync({ id: option.id });
+                            await utils.admin.productAddOns.invalidate();
+                          }}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex justify-between">
+                    <button
+                      type="button"
+                      className="flex items-center gap-2 text-xs uppercase tracking-[0.14em]"
+                      onClick={async () => {
+                        await createOption.mutateAsync({
+                          groupId: group.id,
+                          name: "New option",
+                          additionalPrice: 0,
+                          active: true,
+                          sortOrder: group.options.length,
+                        });
+                        await utils.admin.productAddOns.invalidate();
+                      }}
+                    >
+                      <Plus className="w-4 h-4" /> Add option
+                    </button>
+                    <button
+                      type="button"
+                      className="flex items-center gap-2 text-xs uppercase tracking-[0.14em] text-crochic-muted hover:text-red-700"
+                      onClick={async () => {
+                        await deleteGroup.mutateAsync({ id: group.id });
+                        await utils.admin.productAddOns.invalidate();
+                      }}
+                    >
+                      <Trash2 className="w-4 h-4" /> Delete group
+                    </button>
+                  </div>
+                </section>
+              ))}
+            </>
+          )}
         </div>
       )}
     </div>

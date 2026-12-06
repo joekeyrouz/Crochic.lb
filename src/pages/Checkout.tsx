@@ -97,6 +97,10 @@ export default function Checkout() {
             items: items.map((i) => ({
               productId: i.productId,
               quantity: i.quantity,
+              selections: i.selections.map((selection) => ({
+                groupId: selection.groupId,
+                optionId: selection.optionId,
+              })),
             })),
           });
         }}
@@ -151,7 +155,7 @@ export default function Checkout() {
           <h2 className="font-display text-2xl mb-6">Your order</h2>
           <ul className="space-y-4 mb-6">
             {items.map((item) => (
-              <li key={item.productId} className="flex gap-3 items-center">
+              <li key={item.configurationKey} className="flex gap-3 items-center">
                 <div className="w-14 h-[4.5rem] bg-crochic-blush/30 overflow-hidden shrink-0">
                   {item.image && (
                     <img
@@ -166,6 +170,13 @@ export default function Checkout() {
                   <p className="text-xs text-crochic-muted">
                     × {item.quantity}
                   </p>
+                  {item.selections.length > 0 && (
+                    <p className="text-[11px] text-crochic-muted truncate">
+                      {item.selections
+                        .map((selection) => selection.optionName)
+                        .join(", ")}
+                    </p>
+                  )}
                 </div>
                 <span className="text-sm">
                   {formatPrice(item.price * item.quantity, currency)}

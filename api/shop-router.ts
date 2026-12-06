@@ -10,14 +10,18 @@ import {
   customers,
   newsletterSubscribers,
   orderItems,
+  orderItemAddOnSelections,
   orderStatusHistory,
   orders,
+  productAddOnGroups,
+  productAddOnOptions,
   productImages,
   products,
   reviews,
   siteSettings,
 } from "@db/schema";
 import { sendNewOrderPush } from "./push";
+import { validateAndPriceConfiguredProduct } from "./product-addons";
 
 const withImages = {
   images: { orderBy: asc(productImages.sortOrder) },
@@ -123,7 +127,28 @@ export const shopRouter = createRouter({
         limit: 4,
         with: withImages,
       });
-      return { product, related };
+      const addOnGroups = await getDb().query.productAddOnGroups.findMany({
+        where: and(
+          eq(productAddOnGroups.productId, product.id),
+          eq(productAddOnGroups.active, true),
+        ),
+        orderBy: asc(productAddOnGroups.sortOrder),
+        with: {
+          options: {
+            orderBy: asc(productAddOnOptions.sortOrder),
+          },
+        },
+      });
+      return {
+        product,
+        related,
+        addOnGroups: addOnGroups
+          .map((group) => ({
+            ...group,
+            options: group.options.filter((option) => option.active),
+          }))
+          .filter((group) => group.options.length > 0),
+      };
     }),
 
   reviews: publicQuery.query(async () => {
@@ -232,6 +257,42 @@ export const shopRouter = createRouter({
       return { success: true };
     }),
 
+  validateProductConfiguration: publicQuery
+    .input(
+      z.object({
+        productId: z.number().int().positive(),
+        selections: z
+          .array(
+            z.object({
+              groupId: z.number().int().positive(),
+              optionId: z.number().int().positive(),
+            }),
+          )
+          .default([]),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const product = await getDb().query.products.findFirst({
+        where: and(
+          eq(products.id, input.productId),
+          eq(products.active, true),
+        ),
+      });
+      if (!product) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Product not found.",
+        });
+      }
+      if (product.stock <= 0) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "This product is sold out.",
+        });
+      }
+      return validateAndPriceConfiguredProduct(product, input.selections);
+    }),
+
   checkout: publicQuery
     .input(
       z.object({
@@ -246,7 +307,18 @@ export const shopRouter = createRouter({
         }),
         items: z
           .array(
-            z.object({ productId: z.number(), quantity: z.number().min(1) }),
+            z.object({
+              productId: z.number().int().positive(),
+              quantity: z.number().int().min(1),
+              selections: z
+                .array(
+                  z.object({
+                    groupId: z.number().int().positive(),
+                    optionId: z.number().int().positive(),
+                  }),
+                )
+                .default([]),
+            }),
           )
           .min(1),
       }),
@@ -276,21 +348,28 @@ export const shopRouter = createRouter({
           message: "Some items are no longer available.",
         });
 
-      const lines = input.items.map((item) => {
-        const p = dbProducts.find((d) => d.id === item.productId)!;
-        if (p.stock < item.quantity)
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: `"${p.name}" has only ${p.stock} left in stock.`,
-          });
-        const unit = Number(p.salePrice ?? p.price);
-        return {
-          product: p,
-          quantity: item.quantity,
-          unit,
-          total: unit * item.quantity,
-        };
-      });
+      const lines = await Promise.all(
+        input.items.map(async (item) => {
+          const p = dbProducts.find((d) => d.id === item.productId)!;
+          if (p.stock < item.quantity)
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `"${p.name}" has only ${p.stock} left in stock.`,
+            });
+          const configured = await validateAndPriceConfiguredProduct(
+            p,
+            item.selections,
+          );
+          return {
+            product: p,
+            quantity: item.quantity,
+            unit: configured.configuredUnitPrice,
+            baseUnit: configured.baseUnitPrice,
+            selections: configured.snapshots,
+            total: configured.configuredUnitPrice * item.quantity,
+          };
+        }),
+      );
 
       const subtotal = lines.reduce((s, l) => s + l.total, 0);
       const total = subtotal + deliveryFee;
@@ -331,14 +410,26 @@ export const shopRouter = createRouter({
           .$returningId();
 
         for (const line of lines) {
-          await tx.insert(orderItems).values({
+          const [orderItem] = await tx.insert(orderItems).values({
             orderId,
             productId: line.product.id,
             productName: line.product.name,
+            baseUnitPrice: line.baseUnit.toFixed(2),
             unitPrice: line.unit.toFixed(2),
             quantity: line.quantity,
             lineTotal: line.total.toFixed(2),
-          });
+          }).$returningId();
+          for (const selection of line.selections) {
+            await tx.insert(orderItemAddOnSelections).values({
+              orderItemId: orderItem.id,
+              groupId: selection.groupId,
+              optionId: selection.optionId,
+              groupName: selection.groupName,
+              optionName: selection.optionName,
+              optionPrice: selection.optionPrice.toFixed(2),
+              sortOrder: selection.sortOrder,
+            });
+          }
           await tx
             .update(products)
             .set({ stock: line.product.stock - line.quantity })
@@ -582,7 +673,13 @@ export const shopRouter = createRouter({
       orderBy: desc(orders.createdAt),
       with: {
         customer: true,
-        items: true,
+        items: {
+          with: {
+            addOnSelections: {
+              orderBy: asc(orderItemAddOnSelections.sortOrder),
+            },
+          },
+        },
         statusHistory: {
           orderBy: desc(orderStatusHistory.createdAt),
         },

@@ -31,7 +31,7 @@ export default function CartPage() {
       <div className="grid lg:grid-cols-[1fr_360px] gap-12">
         <ul className="divide-y divide-crochic-blush">
           {items.map((item) => (
-            <li key={item.productId} className="py-6 flex gap-5">
+            <li key={item.configurationKey} className="py-6 flex gap-5">
               <Link
                 to={`/product/${item.slug}`}
                 className="w-24 h-32 bg-crochic-blush/30 overflow-hidden shrink-0"
@@ -53,7 +53,7 @@ export default function CartPage() {
                     {item.name}
                   </Link>
                   <button
-                    onClick={() => removeItem(item.productId)}
+                    onClick={() => removeItem(item.configurationKey)}
                     aria-label={`Remove ${item.name}`}
                     className="text-crochic-muted hover:text-crochic-rose"
                   >
@@ -61,14 +61,30 @@ export default function CartPage() {
                   </button>
                 </div>
                 <p className="text-sm text-crochic-muted mt-1">
-                  {formatPrice(item.price, currency)}
+                  Base {formatPrice(item.basePrice, currency)}
+                </p>
+                {item.selections.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-xs text-crochic-muted">
+                    {item.selections.map((selection) => (
+                      <li key={`${selection.groupId}:${selection.optionId}`}>
+                        {selection.groupName}: {selection.optionName} (
+                        {selection.optionPrice === 0
+                          ? "Free"
+                          : `+${formatPrice(selection.optionPrice, currency)}`}
+                        )
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-2 text-sm">
+                  Configured unit price: {formatPrice(item.price, currency)}
                 </p>
                 <div className="mt-4 flex items-center justify-between">
                   <div className="flex items-center border border-crochic-blush">
                     <button
                       className="p-2"
                       onClick={() =>
-                        updateQuantity(item.productId, item.quantity - 1)
+                        updateQuantity(item.configurationKey, item.quantity - 1)
                       }
                       aria-label="Decrease quantity"
                     >
@@ -80,7 +96,7 @@ export default function CartPage() {
                     <button
                       className="p-2"
                       onClick={() =>
-                        updateQuantity(item.productId, item.quantity + 1)
+                        updateQuantity(item.configurationKey, item.quantity + 1)
                       }
                       aria-label="Increase quantity"
                     >

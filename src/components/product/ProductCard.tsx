@@ -77,6 +77,9 @@ export function ProductCard({ product, index = 0 }: { product: ProductCardProduc
                 name: product.name,
                 slug: product.slug,
                 price: effectivePrice,
+                basePrice: effectivePrice,
+                selections: [],
+                configurationKey: String(product.id),
                 image: primary,
                 stock: product.stock,
               })

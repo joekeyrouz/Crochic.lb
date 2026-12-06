@@ -119,6 +119,73 @@ export const productImages = mysqlTable(
   (t) => [index("product_images_product_idx").on(t.productId)],
 );
 
+export const productAddOnGroups = mysqlTable(
+  "product_add_on_groups",
+  {
+    id: serial("id").primaryKey(),
+    productId: bigint("productId", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 160 }).notNull(),
+    description: text("description"),
+    selectionType: mysqlEnum("selectionType", [
+      "single",
+      "multiple",
+      "inclusion",
+    ])
+      .default("single")
+      .notNull(),
+    required: boolean("required").default(false).notNull(),
+    minSelections: int("minSelections").default(0).notNull(),
+    maxSelections: int("maxSelections").default(1).notNull(),
+    sortOrder: int("sortOrder").default(0).notNull(),
+    active: boolean("active").default(true).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index("product_add_on_groups_product_idx").on(t.productId),
+    index("product_add_on_groups_order_idx").on(t.sortOrder),
+  ],
+);
+
+export const productAddOnOptions = mysqlTable(
+  "product_add_on_options",
+  {
+    id: serial("id").primaryKey(),
+    groupId: bigint("groupId", { mode: "number", unsigned: true })
+      .notNull()
+      .references(() => productAddOnGroups.id, { onDelete: "cascade" }),
+    catalogProductId: bigint("catalogProductId", {
+      mode: "number",
+      unsigned: true,
+    }).references(() => products.id, { onDelete: "set null" }),
+    name: varchar("name", { length: 160 }).notNull(),
+    description: text("description"),
+    image: varchar("image", { length: 500 }),
+    additionalPrice: decimal("additionalPrice", {
+      precision: 10,
+      scale: 2,
+    })
+      .default("0")
+      .notNull(),
+    active: boolean("active").default(true).notNull(),
+    sortOrder: int("sortOrder").default(0).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index("product_add_on_options_group_idx").on(t.groupId),
+    index("product_add_on_options_catalog_idx").on(t.catalogProductId),
+  ],
+);
+
 export const customers = mysqlTable(
   "customers",
   {
@@ -220,11 +287,37 @@ export const orderItems = mysqlTable(
       unsigned: true,
     }).references(() => customOrderRequests.id, { onDelete: "set null" }),
     productName: varchar("productName", { length: 200 }).notNull(),
+    baseUnitPrice: decimal("baseUnitPrice", {
+      precision: 10,
+      scale: 2,
+    }).default("0").notNull(),
     unitPrice: decimal("unitPrice", { precision: 10, scale: 2 }).notNull(),
     quantity: int("quantity").notNull(),
     lineTotal: decimal("lineTotal", { precision: 10, scale: 2 }).notNull(),
   },
   (t) => [index("order_items_order_idx").on(t.orderId)],
+);
+
+export const orderItemAddOnSelections = mysqlTable(
+  "order_item_add_on_selections",
+  {
+    id: serial("id").primaryKey(),
+    orderItemId: bigint("orderItemId", {
+      mode: "number",
+      unsigned: true,
+    })
+      .notNull()
+      .references(() => orderItems.id, { onDelete: "cascade" }),
+    groupId: bigint("groupId", { mode: "number", unsigned: true }),
+    optionId: bigint("optionId", { mode: "number", unsigned: true }),
+    groupName: varchar("groupName", { length: 160 }).notNull(),
+    optionName: varchar("optionName", { length: 160 }).notNull(),
+    optionPrice: decimal("optionPrice", { precision: 10, scale: 2 })
+      .default("0")
+      .notNull(),
+    sortOrder: int("sortOrder").default(0).notNull(),
+  },
+  (t) => [index("order_item_add_on_selections_item_idx").on(t.orderItemId)],
 );
 
 export const orderStatusHistory = mysqlTable(

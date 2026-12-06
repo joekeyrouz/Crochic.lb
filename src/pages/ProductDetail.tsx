@@ -18,7 +18,11 @@ export default function ProductDetail() {
   const { get } = useSettings();
   const [imageIndex, setImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
+  const [selections, setSelections] = useState<Record<number, number[]>>({});
+  const [configurationError, setConfigurationError] = useState("");
   const currency = get("currency", "USD");
+  const validateConfiguration =
+    trpc.shop.validateProductConfiguration.useMutation();
 
   const product = data?.product;
 
@@ -65,6 +69,96 @@ export default function ProductDetail() {
     : [{ url: "/images/logo.jpg", alt: product.name }];
   const soldOut = product.stock <= 0;
   const effectivePrice = Number(product.salePrice ?? product.price);
+  const addOnGroups = data?.addOnGroups ?? [];
+  const localAdditionalPrice = addOnGroups.reduce((total, group) => {
+    const selectedIds = selections[group.id] ?? [];
+    return (
+      total +
+      group.options
+        .filter((option) => selectedIds.includes(option.id))
+        .reduce((sum, option) => sum + Number(option.additionalPrice), 0)
+    );
+  }, 0);
+  const configuredPrice = effectivePrice + localAdditionalPrice;
+
+  const toggleSelection = (
+    group: (typeof addOnGroups)[number],
+    optionId: number,
+  ) => {
+    setConfigurationError("");
+    setSelections((current) => {
+      const chosen = current[group.id] ?? [];
+      if (group.selectionType === "single") {
+        return { ...current, [group.id]: [optionId] };
+      }
+      return {
+        ...current,
+        [group.id]: chosen.includes(optionId)
+          ? chosen.filter((id) => id !== optionId)
+          : [...chosen, optionId],
+      };
+    });
+  };
+
+  const addConfiguredItem = async () => {
+    setConfigurationError("");
+    const flatSelections = addOnGroups.flatMap((group) =>
+      (selections[group.id] ?? []).map((optionId) => ({
+        groupId: group.id,
+        optionId,
+      })),
+    );
+
+    try {
+      const validated = await validateConfiguration.mutateAsync({
+        productId: product.id,
+        selections: flatSelections,
+      });
+      const selectedOptions = addOnGroups.flatMap((group) =>
+        (selections[group.id] ?? [])
+          .map((optionId) => {
+            const option = group.options.find((entry) => entry.id === optionId);
+            return option
+              ? {
+                  groupId: group.id,
+                  optionId: option.id,
+                  groupName: group.name,
+                  optionName: option.name,
+                  optionPrice: Number(option.additionalPrice),
+                }
+              : null;
+          })
+          .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
+      );
+      const configurationKey = [
+        String(product.id),
+        ...selectedOptions
+          .map((selection) => `${selection.groupId}:${selection.optionId}`)
+          .sort(),
+      ].join("|");
+
+      addItem(
+        {
+          productId: product.id,
+          name: product.name,
+          slug: product.slug,
+          basePrice: validated.baseUnitPrice,
+          price: validated.configuredUnitPrice,
+          selections: selectedOptions,
+          configurationKey,
+          image: images[0]?.url ?? null,
+          stock: product.stock,
+        },
+        quantity,
+      );
+    } catch (error) {
+      setConfigurationError(
+        error instanceof Error
+          ? error.message
+          : "Please review your add-on selections.",
+      );
+    }
+  };
 
   return (
     <div className="container-crochic py-10 lg:py-16">
@@ -156,6 +250,99 @@ export default function ProductDetail() {
             {product.description}
           </p>
 
+          {addOnGroups.length > 0 && (
+            <div className="mt-8 space-y-6">
+              {addOnGroups.map((group) => {
+                const selected = selections[group.id] ?? [];
+                return (
+                  <fieldset
+                    key={group.id}
+                    className="border border-crochic-blush p-4"
+                  >
+                    <legend className="px-2 text-sm font-medium">
+                      {group.name}
+                      <span className="ml-2 text-xs text-crochic-muted">
+                        {group.required ? "Required" : "Optional"}
+                      </span>
+                    </legend>
+                    {group.description && (
+                      <p className="text-xs text-crochic-muted mb-3">
+                        {group.description}
+                      </p>
+                    )}
+                    <div className="space-y-2">
+                      {group.options.map((option) => {
+                        const checked = selected.includes(option.id);
+                        const inputType =
+                          group.selectionType === "single" ? "radio" : "checkbox";
+                        return (
+                          <label
+                            key={option.id}
+                            className="flex items-center gap-3 border border-crochic-blush/70 p-3 cursor-pointer"
+                          >
+                            <input
+                              type={inputType}
+                              name={`addon-group-${group.id}`}
+                              checked={checked}
+                              onChange={() => toggleSelection(group, option.id)}
+                              className="accent-crochic-rose"
+                            />
+                            {option.image && (
+                              <img
+                                src={option.image}
+                                alt=""
+                                className="w-12 h-12 object-cover"
+                              />
+                            )}
+                            <span className="flex-1">
+                              <span className="block text-sm">{option.name}</span>
+                              {option.description && (
+                                <span className="block text-xs text-crochic-muted">
+                                  {option.description}
+                                </span>
+                              )}
+                            </span>
+                            <span className="text-sm text-crochic-rose">
+                              {Number(option.additionalPrice) === 0
+                                ? "Free"
+                                : `+${formatPrice(option.additionalPrice, currency)}`}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {group.minSelections > 0 && (
+                      <p className="mt-3 text-xs text-crochic-muted">
+                        Select at least {group.minSelections}.
+                        {group.maxSelections < 100 &&
+                          ` Maximum ${group.maxSelections}.`}
+                      </p>
+                    )}
+                  </fieldset>
+                );
+              })}
+              {configurationError && (
+                <p role="alert" className="text-sm text-red-700">
+                  {configurationError}
+                </p>
+              )}
+              <div className="text-sm space-y-1 border-t border-crochic-blush pt-4">
+                <div className="flex justify-between">
+                  <span className="text-crochic-muted">Base price</span>
+                  <span>{formatPrice(effectivePrice, currency)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-crochic-muted">Add-ons</span>
+                  <span>{formatPrice(localAdditionalPrice, currency)}</span>
+                </div>
+                <div className="flex justify-between font-medium">
+                  <span>Configured unit price</span>
+                  <span>{formatPrice(configuredPrice, currency)}</span>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="mt-8 flex items-center gap-4">
             <div className="flex items-center border border-crochic-blush">
               <button
@@ -177,20 +364,8 @@ export default function ProductDetail() {
               </button>
             </div>
             <button
-              disabled={soldOut}
-              onClick={() =>
-                addItem(
-                  {
-                    productId: product.id,
-                    name: product.name,
-                    slug: product.slug,
-                    price: effectivePrice,
-                    image: images[0]?.url ?? null,
-                    stock: product.stock,
-                  },
-                  quantity,
-                )
-              }
+              disabled={soldOut || validateConfiguration.isPending}
+              onClick={addConfiguredItem}
               className="flex-1 bg-crochic-dark text-crochic-cream py-3.5 text-xs uppercase tracking-[0.2em] hover:bg-crochic-rose transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {soldOut ? "Sold out" : "Add to basket"}

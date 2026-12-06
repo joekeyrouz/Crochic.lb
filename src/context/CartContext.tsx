@@ -13,6 +13,15 @@ export interface CartItem {
   name: string;
   slug: string;
   price: number;
+  basePrice: number;
+  selections: Array<{
+    groupId: number;
+    optionId: number;
+    groupName: string;
+    optionName: string;
+    optionPrice: number;
+  }>;
+  configurationKey: string;
   image: string | null;
   quantity: number;
   stock: number;
@@ -26,8 +35,8 @@ interface CartContextValue {
   openCart: () => void;
   closeCart: () => void;
   addItem: (item: Omit<CartItem, "quantity">, quantity?: number) => void;
-  updateQuantity: (productId: number, quantity: number) => void;
-  removeItem: (productId: number) => void;
+  updateQuantity: (configurationKey: string, quantity: number) => void;
+  removeItem: (configurationKey: string) => void;
   clear: () => void;
 }
 
@@ -37,7 +46,21 @@ const STORAGE_KEY = "crochic-cart-v1";
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+      const stored = JSON.parse(
+        localStorage.getItem(STORAGE_KEY) ?? "[]",
+      ) as Partial<CartItem>[];
+      return stored
+        .filter((item): item is Partial<CartItem> & CartItem =>
+          typeof item.productId === "number",
+        )
+        .map((item) => ({
+          ...item,
+          basePrice: item.basePrice ?? item.price ?? 0,
+          selections: item.selections ?? [],
+          configurationKey:
+            item.configurationKey ??
+            `legacy:${item.productId}:${item.slug ?? ""}`,
+        }));
     } catch {
       return [];
     }
@@ -51,10 +74,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const addItem = useCallback(
     (item: Omit<CartItem, "quantity">, quantity = 1) => {
       setItems((prev) => {
-        const existing = prev.find((i) => i.productId === item.productId);
+        const existing = prev.find(
+          (i) => i.configurationKey === item.configurationKey,
+        );
         if (existing) {
           return prev.map((i) =>
-            i.productId === item.productId
+            i.configurationKey === item.configurationKey
               ? { ...i, quantity: Math.min(i.quantity + quantity, i.stock) }
               : i,
           );
@@ -66,20 +91,22 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const updateQuantity = useCallback((productId: number, quantity: number) => {
+  const updateQuantity = useCallback((configurationKey: string, quantity: number) => {
     setItems((prev) =>
       quantity <= 0
-        ? prev.filter((i) => i.productId !== productId)
+        ? prev.filter((i) => i.configurationKey !== configurationKey)
         : prev.map((i) =>
-            i.productId === productId
+            i.configurationKey === configurationKey
               ? { ...i, quantity: Math.min(quantity, i.stock) }
               : i,
           ),
     );
   }, []);
 
-  const removeItem = useCallback((productId: number) => {
-    setItems((prev) => prev.filter((i) => i.productId !== productId));
+  const removeItem = useCallback((configurationKey: string) => {
+    setItems((prev) =>
+      prev.filter((i) => i.configurationKey !== configurationKey),
+    );
   }, []);
 
   const clear = useCallback(() => setItems([]), []);

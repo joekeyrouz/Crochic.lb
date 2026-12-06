@@ -129,9 +129,21 @@ export default function AdminOrderDetail() {
         <ul className="divide-y divide-crochic-blush text-sm">
           {order.items.map((i) => (
             <li key={i.id} className="py-3 flex justify-between">
-              <span>
-                {i.productName} × {i.quantity}
-              </span>
+              <div>
+                <span>
+                  {i.productName} × {i.quantity}
+                </span>
+                {i.addOnSelections?.length > 0 && (
+                  <ul className="mt-1 text-xs text-crochic-muted space-y-0.5">
+                    {i.addOnSelections.map((selection) => (
+                      <li key={selection.id}>
+                        {selection.groupName}: {selection.optionName} × {i.quantity}
+                        {` — ${formatPrice(selection.optionPrice, "USD")}`}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               <span className="font-medium">{formatPrice(i.lineTotal)}</span>
             </li>
           ))}

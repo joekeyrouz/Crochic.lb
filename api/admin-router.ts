@@ -13,6 +13,9 @@ import {
   orderItems,
   orderStatusHistory,
   orders,
+  orderItemAddOnSelections,
+  productAddOnGroups,
+  productAddOnOptions,
   photoLibrary,
   productImages,
   products,
@@ -522,6 +525,232 @@ export const adminRouter = createRouter({
       return p;
     }),
 
+  productAddOns: adminQuery
+    .input(z.object({ productId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const db = getDb();
+      const product = await db.query.products.findFirst({
+        where: eq(products.id, input.productId),
+        columns: { id: true },
+      });
+      if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found." });
+      return db.query.productAddOnGroups.findMany({
+        where: eq(productAddOnGroups.productId, input.productId),
+        orderBy: asc(productAddOnGroups.sortOrder),
+        with: {
+          options: { orderBy: asc(productAddOnOptions.sortOrder) },
+        },
+      });
+    }),
+
+  createProductAddOnGroup: adminQuery
+    .input(z.object({
+      productId: z.number().int().positive(),
+      name: z.string().trim().min(1).max(160),
+      description: z.string().trim().max(2000).optional(),
+      selectionType: z.enum(["single", "multiple", "inclusion"]),
+      required: z.boolean(),
+      minSelections: z.number().int().min(0).max(100),
+      maxSelections: z.number().int().min(1).max(100),
+      sortOrder: z.number().int().min(0).default(0),
+      active: z.boolean().default(true),
+    }))
+    .mutation(async ({ input }) => {
+      if (input.selectionType === "single" && input.maxSelections !== 1) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Single-selection groups can have only one maximum selection." });
+      }
+      if (input.maxSelections < input.minSelections) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Maximum selections cannot be lower than minimum selections." });
+      }
+      if (input.required && input.selectionType === "single") {
+        // Kept as a configuration rule; options are validated independently.
+      }
+      const db = getDb();
+      const [row] = await db.insert(productAddOnGroups).values({
+        ...input,
+        description: input.description || null,
+      }).$returningId();
+      return { id: row.id };
+    }),
+
+  updateProductAddOnGroup: adminQuery
+    .input(z.object({
+      id: z.number().int().positive(),
+      name: z.string().trim().min(1).max(160),
+      description: z.string().trim().max(2000).nullable(),
+      selectionType: z.enum(["single", "multiple", "inclusion"]),
+      required: z.boolean(),
+      minSelections: z.number().int().min(0).max(100),
+      maxSelections: z.number().int().min(1).max(100),
+      sortOrder: z.number().int().min(0),
+      active: z.boolean(),
+    }))
+    .mutation(async ({ input }) => {
+      if (input.selectionType === "single" && input.maxSelections !== 1) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Single-selection groups can have only one maximum selection." });
+      }
+      if (input.maxSelections < input.minSelections) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Maximum selections cannot be lower than minimum selections." });
+      }
+      const db = getDb();
+      if (input.required && input.selectionType === "single") {
+        const activeOptions = await db.query.productAddOnOptions.findMany({
+          where: and(
+            eq(productAddOnOptions.groupId, input.id),
+            eq(productAddOnOptions.active, true),
+          ),
+          columns: { id: true },
+          limit: 1,
+        });
+        if (activeOptions.length === 0) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "A required single-selection group must have at least one active option.",
+          });
+        }
+      }
+      const { id, ...values } = input;
+      const [result] = await db.update(productAddOnGroups).set(values).where(eq(productAddOnGroups.id, id));
+      if (result.affectedRows !== 1) throw new TRPCError({ code: "NOT_FOUND", message: "Add-on group not found." });
+      return { success: true };
+    }),
+
+  deleteProductAddOnGroup: adminQuery
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      const [result] = await getDb().delete(productAddOnGroups).where(eq(productAddOnGroups.id, input.id));
+      if (result.affectedRows !== 1) throw new TRPCError({ code: "NOT_FOUND", message: "Add-on group not found." });
+      return { success: true };
+    }),
+
+  reorderProductAddOnGroups: adminQuery
+    .input(z.object({ productId: z.number().int().positive(), ids: z.array(z.number().int().positive()) }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      await db.transaction(async (tx) => {
+        for (let i = 0; i < input.ids.length; i++) {
+          await tx.update(productAddOnGroups)
+            .set({ sortOrder: i })
+            .where(and(eq(productAddOnGroups.id, input.ids[i]), eq(productAddOnGroups.productId, input.productId)));
+        }
+      });
+      return { success: true };
+    }),
+
+  createProductAddOnOption: adminQuery
+    .input(z.object({
+      groupId: z.number().int().positive(),
+      name: z.string().trim().min(1).max(160),
+      description: z.string().trim().max(2000).optional(),
+      image: z.string().trim().max(500).optional(),
+      additionalPrice: z.number().min(0).max(100000),
+      catalogProductId: z.number().int().positive().nullable().optional(),
+      active: z.boolean().default(true),
+      sortOrder: z.number().int().min(0).default(0),
+    }))
+    .mutation(async ({ input }) => {
+      const [row] = await getDb().insert(productAddOnOptions).values({
+        ...input,
+        description: input.description || null,
+        image: input.image || null,
+        additionalPrice: input.additionalPrice.toFixed(2),
+      }).$returningId();
+      return { id: row.id };
+    }),
+
+  updateProductAddOnOption: adminQuery
+    .input(z.object({
+      id: z.number().int().positive(),
+      name: z.string().trim().min(1).max(160),
+      description: z.string().trim().max(2000).nullable(),
+      image: z.string().trim().max(500).nullable(),
+      additionalPrice: z.number().min(0).max(100000),
+      catalogProductId: z.number().int().positive().nullable(),
+      active: z.boolean(),
+      sortOrder: z.number().int().min(0),
+    }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      if (!input.active) {
+        const current = await db.query.productAddOnOptions.findFirst({
+          where: eq(productAddOnOptions.id, input.id),
+          with: { group: true },
+        });
+        if (
+          current?.group.required &&
+          current.group.selectionType === "single"
+        ) {
+          const remaining = await db.query.productAddOnOptions.findMany({
+            where: and(
+              eq(productAddOnOptions.groupId, current.groupId),
+              eq(productAddOnOptions.active, true),
+              sql`${productAddOnOptions.id} <> ${input.id}`,
+            ),
+            columns: { id: true },
+            limit: 1,
+          });
+          if (remaining.length === 0) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "A required single-selection group must keep at least one active option.",
+            });
+          }
+        }
+      }
+      const { id, ...values } = input;
+      const [result] = await db.update(productAddOnOptions).set({
+        ...values,
+        additionalPrice: values.additionalPrice.toFixed(2),
+      }).where(eq(productAddOnOptions.id, id));
+      if (result.affectedRows !== 1) throw new TRPCError({ code: "NOT_FOUND", message: "Add-on option not found." });
+      return { success: true };
+    }),
+
+  deleteProductAddOnOption: adminQuery
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const current = await db.query.productAddOnOptions.findFirst({
+        where: eq(productAddOnOptions.id, input.id),
+        with: { group: true },
+      });
+      if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Add-on option not found." });
+      if (current.active && current.group.required && current.group.selectionType === "single") {
+        const remaining = await db.query.productAddOnOptions.findMany({
+          where: and(
+            eq(productAddOnOptions.groupId, current.groupId),
+            eq(productAddOnOptions.active, true),
+            sql`${productAddOnOptions.id} <> ${input.id}`,
+          ),
+          columns: { id: true },
+          limit: 1,
+        });
+        if (remaining.length === 0) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "A required single-selection group must keep at least one active option.",
+          });
+        }
+      }
+      const [result] = await db.delete(productAddOnOptions).where(eq(productAddOnOptions.id, input.id));
+      if (result.affectedRows !== 1) throw new TRPCError({ code: "NOT_FOUND", message: "Add-on option not found." });
+      return { success: true };
+    }),
+
+  reorderProductAddOnOptions: adminQuery
+    .input(z.object({ groupId: z.number().int().positive(), ids: z.array(z.number().int().positive()) }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      await db.transaction(async (tx) => {
+        for (let i = 0; i < input.ids.length; i++) {
+          await tx.update(productAddOnOptions)
+            .set({ sortOrder: i })
+            .where(and(eq(productAddOnOptions.id, input.ids[i]), eq(productAddOnOptions.groupId, input.groupId)));
+        }
+      });
+      return { success: true };
+    }),
+
   saveProduct: adminQuery.input(productInput).mutation(async ({ input }) => {
     const db = getDb();
     const { images = [], ...data } = input;
@@ -669,7 +898,12 @@ export const adminRouter = createRouter({
     .query(async ({ input }) => {
       const order = await getDb().query.orders.findFirst({
         where: eq(orders.id, input.id),
-        with: { customer: true, items: true },
+        with: {
+          customer: true,
+          items: {
+            with: { addOnSelections: { orderBy: asc(orderItemAddOnSelections.sortOrder) } },
+          },
+        },
       });
       if (!order) throw new TRPCError({ code: "NOT_FOUND" });
       const history = await getDb().query.orderStatusHistory.findMany({
