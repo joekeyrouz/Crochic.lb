@@ -4,7 +4,8 @@ import { TRPCError } from "@trpc/server";
 import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { customers, customOrderRequests } from "@db/schema";
-import { getPrivateImageUrl } from "./lib/r2";
+import { deleteImage, getPrivateImageUrl } from "./lib/r2";
+import { customerEmailMatches } from "./customer-email";
 
 export const customRequestRouter = createRouter({
   submit: authedQuery
@@ -31,7 +32,9 @@ export const customRequestRouter = createRouter({
 
       if (
         !input.photoKey.startsWith(expectedPrefix) ||
-        input.photoKey.includes("..")
+        !/^[0-9a-f-]{36}\.(jpg|png|webp|gif)$/.test(
+          input.photoKey.slice(expectedPrefix.length),
+        )
       ) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -41,44 +44,61 @@ export const customRequestRouter = createRouter({
 
       const db = getDb();
 
-      let customer = await db.query.customers.findFirst({
-        where: eq(customers.email, email),
-      });
+      try {
+        let customer = await db.query.customers.findFirst({
+          where: customerEmailMatches(email),
+        });
 
-      if (!customer) {
-        const [created] = await db
-          .insert(customers)
+        if (!customer) {
+          const [created] = await db
+            .insert(customers)
+            .values({
+              name: ctx.user.name || email,
+              email,
+            })
+            .$returningId();
+
+          customer = await db.query.customers.findFirst({
+            where: eq(customers.id, created.id),
+          });
+        }
+
+        if (!customer) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Could not create your customer profile.",
+          });
+        }
+
+        const [createdRequest] = await db
+          .insert(customOrderRequests)
           .values({
-            name: ctx.user.name || email,
-            email,
+            customerId: customer.id,
+            description: input.description,
+            preferredColor: input.preferredColor || null,
+            preferredSize: input.preferredSize || null,
+            quantity: input.quantity,
+            photoKey: input.photoKey,
           })
           .$returningId();
 
-        customer = await db.query.customers.findFirst({
-          where: eq(customers.id, created.id),
-        });
+        return { success: true, id: createdRequest.id };
+      } catch (error) {
+        try {
+          const existingRequest =
+            await db.query.customOrderRequests.findFirst({
+              where: eq(customOrderRequests.photoKey, input.photoKey),
+              columns: { id: true },
+            });
+          if (!existingRequest) await deleteImage(input.photoKey);
+        } catch (cleanupError) {
+          console.error(
+            "Custom request image cleanup failed after database error:",
+            cleanupError,
+          );
+        }
+        throw error;
       }
-
-      if (!customer) {
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Could not create your customer profile.",
-        });
-      }
-
-      const [createdRequest] = await db
-        .insert(customOrderRequests)
-        .values({
-          customerId: customer.id,
-          description: input.description,
-          preferredColor: input.preferredColor || null,
-          preferredSize: input.preferredSize || null,
-          quantity: input.quantity,
-          photoKey: input.photoKey,
-        })
-        .$returningId();
-
-      return { success: true, id: createdRequest.id };
     }),
 
   myRequests: authedQuery.query(async ({ ctx }) => {
@@ -87,7 +107,7 @@ export const customRequestRouter = createRouter({
     if (!email) return [];
 
     const customer = await getDb().query.customers.findFirst({
-      where: eq(customers.email, email),
+      where: customerEmailMatches(email),
     });
 
     if (!customer) return [];

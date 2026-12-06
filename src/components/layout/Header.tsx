@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
-import { useCart } from "@/context/CartContext";
+import { useCart } from "@/context/useCart";
 import { useSettings } from "@/lib/shop";
 import { useAuth } from "@/hooks/useAuth";
 import {

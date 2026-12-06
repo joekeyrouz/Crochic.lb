@@ -109,6 +109,6 @@ The CroChic Team
   });
 
   console.log(
-    `[order-email] ${input.status} email sent to ${input.customerEmail}`,
+    `[order-email] ${input.status} email sent.`,
   );
 }

@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { Instagram, MessageCircle } from "lucide-react";
 import { useSettings, whatsappLink } from "@/lib/shop";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 
 export function Footer() {
   const { get } = useSettings();

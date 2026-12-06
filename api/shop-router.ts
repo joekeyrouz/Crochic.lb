@@ -22,6 +22,10 @@ import {
 } from "@db/schema";
 import { sendNewOrderPush } from "./push";
 import { validateAndPriceConfiguredProduct } from "./product-addons";
+import {
+  customerEmailMatches,
+  customerEmailSchema,
+} from "./customer-email";
 
 const withImages = {
   images: { orderBy: asc(productImages.sortOrder) },
@@ -179,7 +183,7 @@ export const shopRouter = createRouter({
       const db = getDb();
 
       const matchingCustomers = await db.query.customers.findMany({
-        where: eq(customers.email, email),
+        where: customerEmailMatches(email),
         columns: { id: true, name: true },
       });
 
@@ -298,7 +302,7 @@ export const shopRouter = createRouter({
       z.object({
         customer: z.object({
           name: z.string().min(2),
-          email: z.string().email(),
+          email: customerEmailSchema,
           phone: z.string().min(5),
           address: z.string().min(3),
           city: z.string().min(2),
@@ -332,7 +336,14 @@ export const shopRouter = createRouter({
         : 0;
 
       // Server-side trusted pricing & stock validation
-      const ids = input.items.map((i) => i.productId);
+      const quantitiesByProduct = new Map<number, number>();
+      for (const item of input.items) {
+        quantitiesByProduct.set(
+          item.productId,
+          (quantitiesByProduct.get(item.productId) ?? 0) + item.quantity,
+        );
+      }
+      const ids = [...quantitiesByProduct.keys()];
       const dbProducts = await db.query.products.findMany({
         where: and(
           eq(products.active, true),
@@ -348,14 +359,18 @@ export const shopRouter = createRouter({
           message: "Some items are no longer available.",
         });
 
+      for (const [productId, quantity] of quantitiesByProduct) {
+        const product = dbProducts.find((item) => item.id === productId)!;
+        if (product.stock < quantity)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `"${product.name}" has only ${product.stock} left in stock.`,
+          });
+      }
+
       const lines = await Promise.all(
         input.items.map(async (item) => {
           const p = dbProducts.find((d) => d.id === item.productId)!;
-          if (p.stock < item.quantity)
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message: `"${p.name}" has only ${p.stock} left in stock.`,
-            });
           const configured = await validateAndPriceConfiguredProduct(
             p,
             item.selections,
@@ -377,7 +392,7 @@ export const shopRouter = createRouter({
 
       const result = await db.transaction(async (tx) => {
         let customer = await tx.query.customers.findFirst({
-          where: eq(customers.email, input.customer.email),
+          where: customerEmailMatches(input.customer.email),
         });
         if (!customer) {
           const [row] = await tx
@@ -430,10 +445,22 @@ export const shopRouter = createRouter({
               sortOrder: selection.sortOrder,
             });
           }
-          await tx
+        }
+
+        for (const [productId, quantity] of quantitiesByProduct) {
+          const [stockUpdate] = await tx
             .update(products)
-            .set({ stock: line.product.stock - line.quantity })
-            .where(eq(products.id, line.product.id));
+            .set({ stock: sql`${products.stock} - ${quantity}` })
+            .where(
+              and(eq(products.id, productId), gte(products.stock, quantity)),
+            );
+          if (stockUpdate.affectedRows !== 1) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message:
+                "Product stock changed during checkout. Please review your cart.",
+            });
+          }
         }
 
         await tx.insert(orderStatusHistory).values({
@@ -473,7 +500,7 @@ export const shopRouter = createRouter({
         requestId: z.number().int().positive(),
         customer: z.object({
           name: z.string().min(2),
-          email: z.string().email(),
+          email: customerEmailSchema,
           phone: z.string().min(5),
           address: z.string().min(3),
           city: z.string().min(2),
@@ -657,7 +684,7 @@ export const shopRouter = createRouter({
 
     const db = getDb();
     const userCustomers = await db.query.customers.findMany({
-      where: eq(customers.email, email),
+      where: customerEmailMatches(email),
       columns: { id: true },
     });
 

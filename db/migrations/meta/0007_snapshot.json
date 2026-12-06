@@ -454,7 +454,7 @@
         },
         "status": {
           "name": "status",
-          "type": "enum('pending','accepted','rejected','ordered')",
+          "type": "enum('pending','reviewing','quoted','accepted','rejected','completed')",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
@@ -470,13 +470,6 @@
         "estimatedDays": {
           "name": "estimatedDays",
           "type": "int",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "orderId": {
-          "name": "orderId",
-          "type": "bigint unsigned",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -528,21 +521,7 @@
           "isUnique": false
         }
       },
-      "foreignKeys": {
-        "custom_order_requests_orderId_orders_id_fk": {
-          "name": "custom_order_requests_orderId_orders_id_fk",
-          "tableFrom": "custom_order_requests",
-          "tableTo": "orders",
-          "columnsFrom": [
-            "orderId"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {
         "custom_order_requests_id": {
           "name": "custom_order_requests_id",

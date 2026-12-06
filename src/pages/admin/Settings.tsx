@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 const FIELDS: { key: string; label: string; hint?: string }[] = [
@@ -22,25 +22,22 @@ const FIELDS: { key: string; label: string; hint?: string }[] = [
 export default function AdminSettings() {
   const utils = trpc.useUtils();
   const { data: settings } = trpc.admin.settings.useQuery();
-  const [form, setForm] = useState<Record<string, string>>({});
-  const [deliveryEnabled, setDeliveryEnabled] = useState(false);
+  const [formEdits, setFormEdits] = useState<Record<string, string> | null>(
+    null,
+  );
+  const form = formEdits ?? settings ?? {};
+  const deliveryEnabled = form.delivery_enabled === "true";
   const [alert, setAlert] = useState<{
     variant: "success" | "destructive";
     title: string;
     message: string;
   } | null>(null);
 
-  useEffect(() => {
-    if (settings) {
-      setForm(settings);
-      setDeliveryEnabled(settings.delivery_enabled === "true");
-    }
-  }, [settings]);
-
   const save = trpc.admin.saveSettings.useMutation({
-    onSuccess: () => {
-      utils.admin.settings.invalidate();
+    onSuccess: async () => {
+      await utils.admin.settings.invalidate();
       utils.shop.settings.invalidate();
+      setFormEdits(null);
       setAlert({
         variant: "success",
         title: "Settings Saved",
@@ -96,7 +93,10 @@ export default function AdminSettings() {
               id={f.key}
               className={input}
               value={form[f.key] ?? ""}
-              onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+              disabled={!settings}
+              onChange={(e) =>
+                setFormEdits({ ...form, [f.key]: e.target.value })
+              }
             />
             {f.hint && (
               <p className="text-xs text-crochic-muted mt-1">{f.hint}</p>
@@ -108,7 +108,13 @@ export default function AdminSettings() {
             type="checkbox"
             className="accent-crochic-rose w-4 h-4"
             checked={deliveryEnabled}
-            onChange={(e) => setDeliveryEnabled(e.target.checked)}
+            disabled={!settings}
+            onChange={(e) =>
+              setFormEdits({
+                ...form,
+                delivery_enabled: String(e.target.checked),
+              })
+            }
           />
           Delivery enabled (turn off to mark delivery as unavailable)
         </label>
@@ -116,7 +122,7 @@ export default function AdminSettings() {
           onClick={() =>
             save.mutate({ ...form, delivery_enabled: String(deliveryEnabled) })
           }
-          disabled={save.isPending}
+          disabled={!settings || save.isPending}
           className="bg-crochic-dark text-crochic-cream px-8 py-3.5 text-xs uppercase tracking-[0.18em] hover:bg-crochic-rose transition-colors disabled:opacity-60"
         >
           {save.isPending ? "Saving…" : "Save settings"}

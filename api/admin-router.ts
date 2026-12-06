@@ -23,7 +23,12 @@ import {
   siteSettings,
   customOrderRequests,
 } from "@db/schema";
-import { deleteImage, getPrivateImageUrl } from "./lib/r2";
+import {
+  deleteImage,
+  getPrivateImage,
+  getPrivateImageUrl,
+  uploadPrivateImage,
+} from "./lib/r2";
 import { env } from "./lib/env";
 
 const slugify = (s: string) =>
@@ -91,22 +96,40 @@ export const adminRouter = createRouter({
         imageKey: z
           .string()
           .regex(
-            /^custom-gallery\/[0-9a-f-]{36}\.(jpg|png|webp|gif)$/,
+            /^custom-gallery\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp|gif)$/,
             "Invalid gallery image.",
           ),
       }),
     )
     .mutation(async ({ input }) => {
-      const [created] = await getDb()
-        .insert(customGalleryImages)
-        .values({
-          title: input.title,
-          description: input.description || null,
-          imageKey: input.imageKey,
-        })
-        .$returningId();
+      const db = getDb();
+      try {
+        const [created] = await db
+          .insert(customGalleryImages)
+          .values({
+            title: input.title,
+            description: input.description || null,
+            imageKey: input.imageKey,
+          })
+          .$returningId();
 
-      return { id: created.id };
+        return { id: created.id };
+      } catch (error) {
+        try {
+          const existingImage =
+            await db.query.customGalleryImages.findFirst({
+              where: eq(customGalleryImages.imageKey, input.imageKey),
+              columns: { id: true },
+            });
+          if (!existingImage) await deleteImage(input.imageKey);
+        } catch (cleanupError) {
+          console.error(
+            "Custom gallery image cleanup failed after database error:",
+            cleanupError,
+          );
+        }
+        throw error;
+      }
     }),
 
   updateCustomGalleryImage: adminQuery
@@ -186,30 +209,86 @@ export const adminRouter = createRouter({
         });
       }
 
-      const [result] = await db
-        .delete(customGalleryImages)
-        .where(
-          and(
-            eq(customGalleryImages.id, image.id),
-            eq(customGalleryImages.imageKey, image.imageKey),
-          ),
-        );
-
-      if (result.affectedRows !== 1) {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "Gallery image could not be safely deleted. Refresh and try again.",
-        });
+      const references = await db.query.customGalleryImages.findMany({
+        where: eq(customGalleryImages.imageKey, image.imageKey),
+        columns: { id: true },
+      });
+      if (references.some((reference) => reference.id !== image.id)) {
+        const [result] = await db
+          .delete(customGalleryImages)
+          .where(
+            and(
+              eq(customGalleryImages.id, image.id),
+              eq(customGalleryImages.imageKey, image.imageKey),
+            ),
+          );
+        if (result.affectedRows !== 1) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message:
+              "Gallery image could not be safely deleted. Refresh and try again.",
+          });
+        }
+        return { success: true };
       }
 
+      let storedImage: Awaited<ReturnType<typeof getPrivateImage>>;
       try {
+        storedImage = await getPrivateImage(image.imageKey);
         await deleteImage(image.imageKey);
       } catch (error) {
         console.error("Custom gallery R2 image deletion failed:", error);
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message:
-            "The gallery entry was deleted, but its stored image could not be removed. Contact support to clean up the unused image.",
+            "The gallery entry was not deleted because its stored image could not be removed.",
+          cause: error,
+        });
+      }
+
+      try {
+        const [result] = await db
+          .delete(customGalleryImages)
+          .where(
+            and(
+              eq(customGalleryImages.id, image.id),
+              eq(customGalleryImages.imageKey, image.imageKey),
+            ),
+          );
+        if (result.affectedRows !== 1) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message:
+              "Gallery image could not be safely deleted. Refresh and try again.",
+          });
+        }
+      } catch (error) {
+        let imageRestored = false;
+        try {
+          const remainingReferences =
+            await db.query.customGalleryImages.findMany({
+              where: eq(customGalleryImages.imageKey, image.imageKey),
+              columns: { id: true },
+            });
+          if (remainingReferences.length > 0) {
+            await uploadPrivateImage(
+              Buffer.from(storedImage.body),
+              image.imageKey,
+              storedImage.contentType || "application/octet-stream",
+            );
+            imageRestored = true;
+          }
+        } catch (restoreError) {
+          console.error(
+            "Custom gallery R2 image restoration failed after database error:",
+            restoreError,
+          );
+        }
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: imageRestored
+            ? "The gallery entry was not deleted. Its stored image has been restored; please try again."
+            : "The gallery entry could not be deleted safely. Contact support to verify the stored image.",
           cause: error,
         });
       }

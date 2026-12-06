@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { AlertCircle, ArrowLeft, CheckCircle2, X } from "lucide-react";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 import { formatPrice } from "@/lib/shop";
 import { StatusBadge } from "./Dashboard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";

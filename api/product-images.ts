@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Context } from "hono";
 import { authenticateRequest } from "./auth";
-import { uploadImage } from "./lib/r2";
+import { deleteImage, uploadImage } from "./lib/r2";
 import { getDb } from "./queries/connection";
 import { photoLibrary } from "@db/schema";
 
@@ -104,7 +104,9 @@ export async function uploadProductImage(context: Context) {
   const filename = `${randomUUID()}.${type.extension}`;
   const key = `library/${filename}`;
 
+  let uploadAttempted = false;
   try {
+    uploadAttempted = true;
     const url = await uploadImage(Buffer.from(bytes), key, image.type);
 
     await getDb()
@@ -119,6 +121,13 @@ export async function uploadProductImage(context: Context) {
 
     return context.json({ url });
   } catch (error) {
+    if (uploadAttempted) {
+      try {
+        await deleteImage(key);
+      } catch (cleanupError) {
+        console.error("Photo Library R2 cleanup failed:", cleanupError);
+      }
+    }
     console.error("Photo Library upload failed:", error);
     return context.json(
       { error: "Image upload failed. Please try again." },

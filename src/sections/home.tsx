@@ -7,7 +7,7 @@ import {
 } from "framer-motion";
 import { useRef } from "react";
 import { ArrowRight } from "lucide-react";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 import { Reveal } from "@/components/animations/Reveal";
 import { ProductCard } from "@/components/product/ProductCard";
 import { useSettings } from "@/lib/shop";

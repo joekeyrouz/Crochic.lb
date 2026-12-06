@@ -49,12 +49,6 @@ async function sendEmailCode(email: string, code: string) {
   const text = `Your CroChic verification code is ${code}. It expires in 10 minutes. If you did not request this, you can ignore this email.`;
   const html = `<p>Your CroChic verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:8px">${code}</p><p>This code expires in 10 minutes. If you did not request this, you can ignore this email.</p>`;
 
-  if (!env.isProduction) {
-    console.log(`\n========================================`);
-    console.log(`  OTP CODE for ${email}: ${code}`);
-    console.log(`========================================\n`);
-  }
-
   // Send real email via Gmail SMTP
   const transporter = getTransporter();
   if (!transporter) {
@@ -73,9 +67,12 @@ async function sendEmailCode(email: string, code: string) {
       text,
       html,
     });
-    console.log(`[email] Verification OTP sent to ${email} via SMTP`);
+    console.log("[email] Verification OTP sent via SMTP.");
   } catch (error) {
-    console.error("[email] SMTP send failed:", error);
+    console.error(
+      "[email] SMTP send failed:",
+      error instanceof Error ? error.name : "UnknownError",
+    );
     throw new TRPCError({
       code: "INTERNAL_SERVER_ERROR",
       message: "Failed to send verification email. Please try again shortly.",

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Search as SearchIcon } from "lucide-react";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 import { ProductCard } from "@/components/product/ProductCard";
 
 export default function SearchPage() {

@@ -21,6 +21,7 @@ export const users = mysqlTable("users", {
   avatar: text("avatar"),
   passwordHash: varchar("passwordHash", { length: 255 }),
   role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  sessionVersion: int("sessionVersion", { unsigned: true }).default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt")
     .defaultNow()
@@ -211,7 +212,15 @@ export const customOrderRequests = mysqlTable(
     preferredSize: varchar("preferredSize", { length: 120 }),
     quantity: int("quantity").default(1).notNull(),
     photoKey: varchar("photoKey", { length: 500 }).notNull(),
-    status: mysqlEnum("status", ["pending", "accepted", "rejected", "ordered"])
+    status: mysqlEnum("status", [
+      "pending",
+      "reviewing",
+      "quoted",
+      "accepted",
+      "rejected",
+      "completed",
+      "ordered",
+    ])
       .default("pending")
       .notNull(),
     quotedPrice: decimal("quotedPrice", { precision: 10, scale: 2 }),
@@ -283,7 +292,8 @@ export const orderItems = mysqlTable(
       mode: "number",
       unsigned: true,
     }).references(() => products.id),
-    customOrderRequestId: int("customOrderRequestId", {
+    customOrderRequestId: bigint("customOrderRequestId", {
+      mode: "number",
       unsigned: true,
     }).references(() => customOrderRequests.id, { onDelete: "set null" }),
     productName: varchar("productName", { length: 200 }).notNull(),

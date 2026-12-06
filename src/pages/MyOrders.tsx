@@ -19,7 +19,7 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 import { useAuth } from "@/hooks/useAuth";
 import { formatPrice, useSettings, whatsappLink } from "@/lib/shop";
 import { Button } from "@/components/ui/button";

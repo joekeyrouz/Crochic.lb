@@ -16,6 +16,29 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["api/**/*.test.ts", "api/**/*.spec.ts"],
+    environmentOptions: {
+      jsdom: { url: "http://localhost" },
+    },
+    include: [
+      "api/**/*.test.ts",
+      "api/**/*.spec.ts",
+      "src/**/*.test.ts",
+      "src/**/*.test.tsx",
+    ],
+    coverage: {
+      provider: "v8",
+      include: [
+        "api/product-addons.ts",
+        "api/password.ts",
+        "src/lib/product-addons.ts",
+      ],
+      reporter: ["text", "lcov"],
+      thresholds: {
+        statements: 80,
+        branches: 75,
+        functions: 90,
+        lines: 85,
+      },
+    },
   },
 });

@@ -57,6 +57,41 @@
       "when": 1796582944596,
       "tag": "0007_colossal_sumo",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1796588177800,
+      "tag": "0008_align_order_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1796588741742,
+      "tag": "0009_crazy_moon_knight",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1796589142218,
+      "tag": "0010_create_custom_gallery_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1796589665464,
+      "tag": "0011_create_admin_push_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1796592618984,
+      "tag": "0012_lazy_timeslip",
+      "breakpoints": true
     }
   ]
 }

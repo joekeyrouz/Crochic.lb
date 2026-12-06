@@ -1,47 +1,11 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
-
-export interface CartItem {
-  productId: number;
-  name: string;
-  slug: string;
-  price: number;
-  basePrice: number;
-  selections: Array<{
-    groupId: number;
-    optionId: number;
-    groupName: string;
-    optionName: string;
-    optionPrice: number;
-  }>;
-  configurationKey: string;
-  image: string | null;
-  quantity: number;
-  stock: number;
-}
-
-interface CartContextValue {
-  items: CartItem[];
-  count: number;
-  subtotal: number;
-  isOpen: boolean;
-  openCart: () => void;
-  closeCart: () => void;
-  addItem: (item: Omit<CartItem, "quantity">, quantity?: number) => void;
-  updateQuantity: (configurationKey: string, quantity: number) => void;
-  removeItem: (configurationKey: string) => void;
-  clear: () => void;
-}
-
-const CartContext = createContext<CartContextValue | null>(null);
-const STORAGE_KEY = "crochic-cart-v1";
+import { CartContext, STORAGE_KEY, type CartItem, type CartContextValue } from "./cart-context";
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(() => {
@@ -129,10 +93,4 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [items, isOpen, addItem, updateQuantity, removeItem, clear]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
-}
-
-export function useCart() {
-  const ctx = useContext(CartContext);
-  if (!ctx) throw new Error("useCart must be used within CartProvider");
-  return ctx;
 }

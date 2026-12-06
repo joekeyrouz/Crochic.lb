@@ -10,6 +10,7 @@ const adminUser = {
   avatar: null,
   passwordHash: null,
   role: "admin" as const,
+  sessionVersion: 0,
   createdAt: new Date(),
   updatedAt: new Date(),
   lastSignInAt: new Date(),

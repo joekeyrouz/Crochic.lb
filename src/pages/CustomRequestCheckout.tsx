@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 import { useAuth } from "@/hooks/useAuth";
 import { formatPrice, useSettings } from "@/lib/shop";
 
@@ -31,15 +31,10 @@ export default function CustomRequestCheckout() {
 
   const request = requests.data?.find((item) => item.id === requestId);
 
-  useEffect(() => {
-    if (user) {
-      setForm((previous) => ({
-        ...previous,
-        name: previous.name || user.name || "",
-        email: previous.email || user.email || "",
-      }));
-    }
-  }, [user]);
+  const fieldValue = (name: string) =>
+    form[name] ??
+    (name === "name" ? user?.name : name === "email" ? user?.email : "") ??
+    "";
 
   const checkout = trpc.shop.checkoutCustomRequest.useMutation({
     onSuccess: (data) => {
@@ -101,8 +96,8 @@ export default function CustomRequestCheckout() {
           checkout.mutate({
             requestId,
             customer: {
-              name: form.name ?? "",
-              email: form.email ?? "",
+              name: fieldValue("name"),
+              email: fieldValue("email"),
               phone: form.phone ?? "",
               address: form.address ?? "",
               city: form.city ?? "",
@@ -131,7 +126,7 @@ export default function CustomRequestCheckout() {
                   type={field.type}
                   required
                   autoComplete={field.name}
-                  value={form[field.name] ?? ""}
+                  value={fieldValue(field.name)}
                   onChange={(event) =>
                     setForm({
                       ...form,

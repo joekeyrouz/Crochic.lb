@@ -1,4 +1,3 @@
---> statement-breakpoint
 CREATE TABLE `custom_order_requests` (
 	`id` serial AUTO_INCREMENT NOT NULL,
 	`customerId` int NOT NULL,

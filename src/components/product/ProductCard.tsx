@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { motion } from "framer-motion";
-import { useCart } from "@/context/CartContext";
+import { useCart } from "@/context/useCart";
 import { formatPrice, useSettings } from "@/lib/shop";
 
 export interface ProductCardProduct {

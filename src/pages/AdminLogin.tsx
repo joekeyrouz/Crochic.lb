@@ -1,15 +1,14 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 
 export default function AdminLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [message, setMessage] = useState("");
   const navigate = useNavigate();
   const utils = trpc.useUtils();
   const { data: hasAdminSession, isLoading: isAdminSessionLoading } =
@@ -21,17 +20,13 @@ export default function AdminLogin() {
     },
   });
 
-  useEffect(() => {
-    setMessage(login.error?.message ?? "");
-  }, [login.error]);
-
   if (!isAdminSessionLoading && hasAdminSession) {
     return <Navigate to="/admin" replace />;
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMessage("");
+    login.reset();
     login.mutate({ email, password });
   }
 
@@ -93,9 +88,9 @@ export default function AdminLogin() {
                 className="h-12 bg-white"
               />
             </div>
-            {message && (
+            {login.error && (
               <p role="alert" className="text-sm text-destructive">
-                {message}
+                {login.error.message}
               </p>
             )}
             <Button

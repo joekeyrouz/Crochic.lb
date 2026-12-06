@@ -2,10 +2,15 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronRight, MessageCircle, Minus, Plus } from "lucide-react";
-import { trpc } from "@/providers/trpc";
-import { useCart } from "@/context/CartContext";
+import { trpc } from "@/providers/trpc-client";
+import { useCart } from "@/context/useCart";
 import { formatPrice, useSettings, whatsappLink } from "@/lib/shop";
+import {
+  toggleProductAddOnSelection,
+  type ProductAddOnGroup,
+} from "@/lib/product-addons";
 import { ProductCard } from "@/components/product/ProductCard";
+import { ProductAddOnSelector } from "@/components/product/ProductAddOnSelector";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function ProductDetail() {
@@ -81,23 +86,11 @@ export default function ProductDetail() {
   }, 0);
   const configuredPrice = effectivePrice + localAdditionalPrice;
 
-  const toggleSelection = (
-    group: (typeof addOnGroups)[number],
-    optionId: number,
-  ) => {
+  const toggleSelection = (group: ProductAddOnGroup, optionId: number) => {
     setConfigurationError("");
-    setSelections((current) => {
-      const chosen = current[group.id] ?? [];
-      if (group.selectionType === "single") {
-        return { ...current, [group.id]: [optionId] };
-      }
-      return {
-        ...current,
-        [group.id]: chosen.includes(optionId)
-          ? chosen.filter((id) => id !== optionId)
-          : [...chosen, optionId],
-      };
-    });
+    setSelections((current) =>
+      toggleProductAddOnSelection(current, group, optionId),
+    );
   };
 
   const addConfiguredItem = async () => {
@@ -252,75 +245,12 @@ export default function ProductDetail() {
 
           {addOnGroups.length > 0 && (
             <div className="mt-8 space-y-6">
-              {addOnGroups.map((group) => {
-                const selected = selections[group.id] ?? [];
-                return (
-                  <fieldset
-                    key={group.id}
-                    className="border border-crochic-blush p-4"
-                  >
-                    <legend className="px-2 text-sm font-medium">
-                      {group.name}
-                      <span className="ml-2 text-xs text-crochic-muted">
-                        {group.required ? "Required" : "Optional"}
-                      </span>
-                    </legend>
-                    {group.description && (
-                      <p className="text-xs text-crochic-muted mb-3">
-                        {group.description}
-                      </p>
-                    )}
-                    <div className="space-y-2">
-                      {group.options.map((option) => {
-                        const checked = selected.includes(option.id);
-                        const inputType =
-                          group.selectionType === "single" ? "radio" : "checkbox";
-                        return (
-                          <label
-                            key={option.id}
-                            className="flex items-center gap-3 border border-crochic-blush/70 p-3 cursor-pointer"
-                          >
-                            <input
-                              type={inputType}
-                              name={`addon-group-${group.id}`}
-                              checked={checked}
-                              onChange={() => toggleSelection(group, option.id)}
-                              className="accent-crochic-rose"
-                            />
-                            {option.image && (
-                              <img
-                                src={option.image}
-                                alt=""
-                                className="w-12 h-12 object-cover"
-                              />
-                            )}
-                            <span className="flex-1">
-                              <span className="block text-sm">{option.name}</span>
-                              {option.description && (
-                                <span className="block text-xs text-crochic-muted">
-                                  {option.description}
-                                </span>
-                              )}
-                            </span>
-                            <span className="text-sm text-crochic-rose">
-                              {Number(option.additionalPrice) === 0
-                                ? "Free"
-                                : `+${formatPrice(option.additionalPrice, currency)}`}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                    {group.minSelections > 0 && (
-                      <p className="mt-3 text-xs text-crochic-muted">
-                        Select at least {group.minSelections}.
-                        {group.maxSelections < 100 &&
-                          ` Maximum ${group.maxSelections}.`}
-                      </p>
-                    )}
-                  </fieldset>
-                );
-              })}
+              <ProductAddOnSelector
+                groups={addOnGroups}
+                selections={selections}
+                currency={currency}
+                onToggle={toggleSelection}
+              />
               {configurationError && (
                 <p role="alert" className="text-sm text-red-700">
                   {configurationError}

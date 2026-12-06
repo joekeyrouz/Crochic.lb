@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
-import { trpc } from "@/providers/trpc";
-import { useCart } from "@/context/CartContext";
+import { trpc } from "@/providers/trpc-client";
+import { useCart } from "@/context/useCart";
 import { useAuth } from "@/hooks/useAuth";
 import { formatPrice, useSettings } from "@/lib/shop";
 
@@ -34,15 +34,10 @@ export default function Checkout() {
   const [form, setForm] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState("");
 
-  useEffect(() => {
-    if (user) {
-      setForm((prev) => ({
-        ...prev,
-        name: prev.name || user.name || "",
-        email: prev.email || user.email || "",
-      }));
-    }
-  }, [user]);
+  const fieldValue = (name: string) =>
+    form[name] ??
+    (name === "name" ? user?.name : name === "email" ? user?.email : "") ??
+    "";
 
   const checkout = trpc.shop.checkout.useMutation({
     onSuccess: (data) => {
@@ -81,13 +76,13 @@ export default function Checkout() {
         )}
       </p>
       <form
-        className="grid lg:grid-cols-[1fr_380px] gap-12"
+        className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-12"
         onSubmit={(e) => {
           e.preventDefault();
           checkout.mutate({
             customer: {
-              name: form.name ?? "",
-              email: form.email ?? "",
+              name: fieldValue("name"),
+              email: fieldValue("email"),
               phone: form.phone ?? "",
               address: form.address ?? "",
               city: form.city ?? "",
@@ -124,7 +119,7 @@ export default function Checkout() {
                   type={f.type}
                   required
                   autoComplete={f.autoComplete}
-                  value={form[f.name] ?? ""}
+                  value={fieldValue(f.name)}
                   onChange={(e) =>
                     setForm({ ...form, [f.name]: e.target.value })
                   }

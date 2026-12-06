@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { Context } from "hono";
+import { eq } from "drizzle-orm";
+import { customOrderRequests } from "@db/schema";
 import { authenticateRequest } from "./auth";
-import { uploadPrivateImage } from "./lib/r2";
+import { getDb } from "./queries/connection";
+import { deleteImage, uploadPrivateImage } from "./lib/r2";
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
@@ -97,6 +100,60 @@ export async function uploadCustomRequestImage(context: Context) {
     console.error("Custom request image upload failed:", error);
     return context.json(
       { error: "Image upload failed. Please try again." },
+      500,
+    );
+  }
+}
+
+export async function discardCustomRequestImage(context: Context) {
+  let session;
+  try {
+    session = await authenticateRequest(context.req.raw.headers);
+  } catch {
+    return context.json({ error: "Please sign in to manage images." }, 401);
+  }
+
+  if (session.user.role !== "user") {
+    return context.json({ error: "Customer sign-in is required." }, 403);
+  }
+
+  let body: { photoKey?: unknown };
+  try {
+    body = await context.req.json();
+  } catch {
+    return context.json({ error: "Invalid image cleanup request." }, 400);
+  }
+
+  const expectedPrefix = `custom-requests/users/${session.user.id}/`;
+  const photoKey = body.photoKey;
+  if (
+    typeof photoKey !== "string" ||
+    !photoKey.startsWith(expectedPrefix) ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp|gif)$/.test(
+      photoKey.slice(expectedPrefix.length),
+    )
+  ) {
+    return context.json({ error: "Invalid inspiration image." }, 400);
+  }
+
+  const existingRequest = await getDb().query.customOrderRequests.findFirst({
+    where: eq(customOrderRequests.photoKey, photoKey),
+    columns: { id: true },
+  });
+  if (existingRequest) {
+    return context.json(
+      { error: "This image is already attached to a custom request." },
+      409,
+    );
+  }
+
+  try {
+    await deleteImage(photoKey);
+    return context.json({ success: true });
+  } catch (error) {
+    console.error("Custom request image cleanup failed:", error);
+    return context.json(
+      { error: "The unused image could not be removed." },
       500,
     );
   }

@@ -7,8 +7,12 @@ import { createContext } from "./context";
 import { env } from "./lib/env";
 import { createGoogleCallbackHandler, createGoogleLoginHandler } from "./auth";
 import { getProductImage, uploadProductImage } from "./product-images";
-import { uploadCustomRequestImage } from "./custom-request-images";
 import {
+  discardCustomRequestImage,
+  uploadCustomRequestImage,
+} from "./custom-request-images";
+import {
+  discardCustomGalleryImage,
   getAdminCustomGalleryImage,
   getPublishedCustomGalleryImage,
   uploadCustomGalleryImage,
@@ -22,7 +26,9 @@ app.get(Paths.googleLogin, createGoogleLoginHandler());
 app.get(Paths.googleCallback, createGoogleCallbackHandler());
 app.post("/api/admin/product-images", uploadProductImage);
 app.post("/api/custom-request-images", uploadCustomRequestImage);
+app.delete("/api/custom-request-images", discardCustomRequestImage);
 app.post("/api/admin/custom-gallery-images", uploadCustomGalleryImage);
+app.delete("/api/admin/custom-gallery-images", discardCustomGalleryImage);
 app.get("/api/admin/custom-gallery-images/:id", getAdminCustomGalleryImage);
 app.get("/api/custom-gallery-images/:id", getPublishedCustomGalleryImage);
 app.get("/api/product-images/:filename", getProductImage);

@@ -1,8 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { Link } from "react-router";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 import { useAuth } from "@/hooks/useAuth";
+
+function discardRequestImage(photoKey: string) {
+  void fetch("/api/custom-request-images", {
+    method: "DELETE",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ photoKey }),
+  })
+    .then((response) => {
+      if (!response.ok) {
+        console.error(
+          "Could not clean up an unused custom-request image:",
+          response.status,
+        );
+      }
+    })
+    .catch((error: unknown) => {
+      console.error(
+        "Could not clean up an unused custom-request image:",
+        error,
+      );
+    });
+}
 
 export default function CustomRequest() {
   const { user, isLoading: authLoading } = useAuth({
@@ -68,6 +91,7 @@ export default function CustomRequest() {
 
     setIsSubmitting(true);
 
+    let uploadedPhotoKey: string | null = null;
     try {
       const formData = new FormData();
       formData.append("image", photo);
@@ -85,6 +109,7 @@ export default function CustomRequest() {
         throw new Error(result.error || "Image upload failed.");
       }
 
+      uploadedPhotoKey = result.photoKey;
       await submitRequest.mutateAsync({
         description: description.trim(),
         preferredColor: preferredColor.trim() || undefined,
@@ -92,7 +117,11 @@ export default function CustomRequest() {
         quantity: Number(quantity),
         photoKey: result.photoKey,
       });
+      uploadedPhotoKey = null;
     } catch (error) {
+      if (uploadedPhotoKey) {
+        discardRequestImage(uploadedPhotoKey);
+      }
       setSubmitError(
         error instanceof Error
           ? error.message

@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 import { formatPrice } from "@/lib/shop";
 import { Skeleton } from "@/components/ui/skeleton";
 

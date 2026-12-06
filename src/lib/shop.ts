@@ -1,4 +1,4 @@
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 
 export function useSettings() {
   const { data } = trpc.shop.settings.useQuery(undefined, {

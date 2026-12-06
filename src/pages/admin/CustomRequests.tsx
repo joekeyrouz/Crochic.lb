@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 import { formatPrice } from "@/lib/shop";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
@@ -48,32 +48,29 @@ export default function AdminCustomRequests() {
     return <p className="p-8 text-red-600">{error.message}</p>;
   }
 
-  {
-    alert && (
-      <div className="mb-6">
-        <Alert variant={alert.variant} className="relative pr-10">
-          {alert.variant === "success" ? (
-            <CheckCircle2 className="w-4 h-4" />
-          ) : (
-            <AlertCircle className="w-4 h-4" />
-          )}
-          <AlertTitle>{alert.title}</AlertTitle>
-          <AlertDescription>{alert.message}</AlertDescription>
-          <button
-            type="button"
-            onClick={() => setAlert(null)}
-            className="absolute top-3 right-3 p-1 text-muted-foreground hover:text-foreground rounded-sm"
-            aria-label="Dismiss alert"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </Alert>
-      </div>
-    );
-  }
-
   return (
     <div>
+      {alert && (
+        <div className="mb-6">
+          <Alert variant={alert.variant} className="relative pr-10">
+            {alert.variant === "success" ? (
+              <CheckCircle2 className="w-4 h-4" />
+            ) : (
+              <AlertCircle className="w-4 h-4" />
+            )}
+            <AlertTitle>{alert.title}</AlertTitle>
+            <AlertDescription>{alert.message}</AlertDescription>
+            <button
+              type="button"
+              onClick={() => setAlert(null)}
+              className="absolute top-3 right-3 p-1 text-muted-foreground hover:text-foreground rounded-sm"
+              aria-label="Dismiss alert"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </Alert>
+        </div>
+      )}
       <h1 className="font-display text-4xl mb-8">Custom Requests</h1>
 
       {!requests?.length ? (

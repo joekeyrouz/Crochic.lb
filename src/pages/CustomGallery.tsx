@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Pause,
-  Play,
-} from "lucide-react";
-import { trpc } from "@/providers/trpc";
+import { ArrowLeft, ArrowRight, Pause, Play } from "lucide-react";
+import { trpc } from "@/providers/trpc-client";
 
 export default function CustomGallery() {
-  const { data: images, isLoading, error } =
-    trpc.customGallery.published.useQuery();
+  const {
+    data: images,
+    isLoading,
+    error,
+  } = trpc.customGallery.published.useQuery();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
 
@@ -33,12 +31,6 @@ export default function CustomGallery() {
   }, []);
 
   useEffect(() => {
-    if (images?.length && currentIndex >= images.length) {
-      setCurrentIndex(0);
-    }
-  }, [currentIndex, images]);
-
-  useEffect(() => {
     if (!isPlaying || !images || images.length < 2) return;
 
     const interval = window.setInterval(() => {
@@ -48,7 +40,8 @@ export default function CustomGallery() {
     return () => window.clearInterval(interval);
   }, [images, isPlaying]);
 
-  const currentImage = images?.[currentIndex] ?? images?.[0];
+  const activeIndex = images?.length ? currentIndex % images.length : 0;
+  const currentImage = images?.[activeIndex] ?? images?.[0];
   const showControls = (images?.length ?? 0) > 1;
 
   const showPrevious = () => {
@@ -70,8 +63,8 @@ export default function CustomGallery() {
             Custom orders
           </h1>
           <p className="mx-auto mt-5 max-w-xl leading-relaxed text-crochic-muted">
-            A little inspiration from pieces we have lovingly made by hand.
-            Find an idea you adore, then let’s make something special for you.
+            A little inspiration from pieces we have lovingly made by hand. Find
+            an idea you adore, then let’s make something special for you.
           </p>
           <Link
             to="/custom-request"
@@ -145,10 +138,7 @@ export default function CustomGallery() {
                 )}
               </div>
 
-              <div
-                aria-live={isPlaying ? "off" : "polite"}
-                aria-atomic="true"
-              >
+              <div aria-live={isPlaying ? "off" : "polite"} aria-atomic="true">
                 <p className="eyebrow mb-3">Custom inspiration</p>
                 <p className="mb-3 text-xs uppercase tracking-[0.16em] text-crochic-muted">
                   {currentIndex + 1} / {images.length}

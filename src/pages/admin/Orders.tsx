@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 import { formatPrice } from "@/lib/shop";
 import { StatusBadge } from "./Dashboard";
 

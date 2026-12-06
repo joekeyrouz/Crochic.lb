@@ -5,6 +5,7 @@ import { authenticateRequest } from "./auth";
 import { customGalleryImages } from "@db/schema";
 import { getDb } from "./queries/connection";
 import {
+  deleteImage,
   getPrivateImage,
   getPrivateImageUrl,
   uploadPrivateImage,
@@ -59,6 +60,7 @@ async function isAdminSession(context: Context) {
         "No session cookie found.",
         "Invalid session token.",
         "Session user no longer exists.",
+        "Session token has been revoked.",
       ].includes(error.message)
     ) {
       return false;
@@ -114,6 +116,51 @@ export async function uploadCustomGalleryImage(context: Context) {
     console.error("Custom gallery image upload failed:", error);
     return context.json(
       { error: "Image upload failed. Please try again." },
+      500,
+    );
+  }
+}
+
+export async function discardCustomGalleryImage(context: Context) {
+  if (!(await isAdminSession(context))) {
+    return context.json({ error: "Admin sign-in required." }, 401);
+  }
+
+  let body: { imageKey?: unknown };
+  try {
+    body = await context.req.json();
+  } catch {
+    return context.json({ error: "Invalid image cleanup request." }, 400);
+  }
+
+  const imageKey = body.imageKey;
+  if (
+    typeof imageKey !== "string" ||
+    !/^custom-gallery\/[0-9a-f-]{8}-[0-9a-f-]{4}-[0-9a-f-]{4}-[0-9a-f-]{4}-[0-9a-f-]{12}\.(jpg|png|webp|gif)$/.test(
+      imageKey,
+    )
+  ) {
+    return context.json({ error: "Invalid gallery image." }, 400);
+  }
+
+  const existingImage = await getDb().query.customGalleryImages.findFirst({
+    where: eq(customGalleryImages.imageKey, imageKey),
+    columns: { id: true },
+  });
+  if (existingImage) {
+    return context.json(
+      { error: "This image is already attached to the gallery." },
+      409,
+    );
+  }
+
+  try {
+    await deleteImage(imageKey);
+    return context.json({ success: true });
+  } catch (error) {
+    console.error("Custom gallery image cleanup failed:", error);
+    return context.json(
+      { error: "The unused image could not be removed." },
       500,
     );
   }

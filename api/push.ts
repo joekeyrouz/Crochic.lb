@@ -38,10 +38,15 @@ export async function sendNewOrderPush(
           },
           payload,
         );
-      } catch (error: any) {
+      } catch (error: unknown) {
         console.error("Push notification failed:", error);
 
-        if (error.statusCode === 404 || error.statusCode === 410) {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "statusCode" in error &&
+          (error.statusCode === 404 || error.statusCode === 410)
+        ) {
           await db
             .delete(adminPushSubscriptions)
             .where(eq(adminPushSubscriptions.id, subscription.id));

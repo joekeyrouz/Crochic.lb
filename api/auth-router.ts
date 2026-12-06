@@ -3,7 +3,7 @@ import { z } from "zod";
 import { eq, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { Session } from "@contracts/constants";
-import { adminLoginAttempts } from "@db/schema";
+import { adminLoginAttempts, users } from "@db/schema";
 import { getDb } from "./queries/connection";
 import { getSessionCookieOptions } from "./lib/cookies";
 import { createAdminSessionCookie, createEmailSessionCookie } from "./auth";
@@ -145,6 +145,14 @@ export const authRouter = createRouter({
         expires: new Date(0),
       }),
     );
+    if (ctx.user) {
+      await getDb()
+        .update(users)
+        .set({
+          sessionVersion: sql`${users.sessionVersion} + 1`,
+        })
+        .where(eq(users.id, ctx.user.id));
+    }
     return { success: true };
   }),
 });

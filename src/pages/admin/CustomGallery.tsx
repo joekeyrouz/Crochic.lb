@@ -7,12 +7,33 @@ import {
   X,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 
 type GalleryDraft = {
   title: string;
   description: string;
 };
+
+function discardGalleryImage(imageKey: string, keepalive = false) {
+  void fetch("/api/admin/custom-gallery-images", {
+    method: "DELETE",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ imageKey }),
+    keepalive,
+  })
+    .then((response) => {
+      if (!response.ok) {
+        console.error(
+          "Could not clean up an unused gallery image:",
+          response.status,
+        );
+      }
+    })
+    .catch((error: unknown) => {
+      console.error("Could not clean up an unused gallery image:", error);
+    });
+}
 
 export default function AdminCustomGallery() {
   const utils = trpc.useUtils();
@@ -23,6 +44,8 @@ export default function AdminCustomGallery() {
     imageKey: string;
     previewUrl: string;
   } | null>(null);
+  const pendingImageRef = useRef(pendingImage);
+  const creatingEntryRef = useRef(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [drafts, setDrafts] = useState<Record<number, GalleryDraft>>({});
@@ -53,6 +76,20 @@ export default function AdminCustomGallery() {
       if (pendingImage) URL.revokeObjectURL(pendingImage.previewUrl);
     },
     [pendingImage],
+  );
+
+  useEffect(() => {
+    pendingImageRef.current = pendingImage;
+  }, [pendingImage]);
+
+  useEffect(
+    () => () => {
+      const image = pendingImageRef.current;
+      if (!image || creatingEntryRef.current) return;
+
+      discardGalleryImage(image.imageKey, true);
+    },
+    [],
   );
 
   const createImage = trpc.admin.createCustomGalleryImage.useMutation();
@@ -95,10 +132,17 @@ export default function AdminCustomGallery() {
         throw new Error(result.error || "Image upload failed.");
       }
 
-      setPendingImage({
+      const previousImage = pendingImageRef.current;
+      if (previousImage) {
+        discardGalleryImage(previousImage.imageKey);
+      }
+
+      const nextImage = {
         imageKey: result.imageKey,
         previewUrl: URL.createObjectURL(file),
-      });
+      };
+      pendingImageRef.current = nextImage;
+      setPendingImage(nextImage);
       setAlert({
         variant: "success",
         title: "Image uploaded",
@@ -120,6 +164,7 @@ export default function AdminCustomGallery() {
 
   const createEntry = async () => {
     if (!pendingImage) return;
+    creatingEntryRef.current = true;
     try {
       await createImage.mutateAsync({
         imageKey: pendingImage.imageKey,
@@ -127,6 +172,7 @@ export default function AdminCustomGallery() {
         description: newDescription.trim() || null,
       });
       await utils.admin.customGalleryImages.invalidate();
+      pendingImageRef.current = null;
       setPendingImage(null);
       setNewTitle("");
       setNewDescription("");
@@ -144,6 +190,8 @@ export default function AdminCustomGallery() {
             ? saveError.message
             : "Please try again.",
       });
+    } finally {
+      creatingEntryRef.current = false;
     }
   };
 

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Link } from "react-router";
 import { Minus, Plus, ShoppingBag, X } from "lucide-react";
-import { useCart } from "@/context/CartContext";
+import { useCart } from "@/context/useCart";
 import { formatPrice, useSettings } from "@/lib/shop";
 
 export function CartDrawer() {

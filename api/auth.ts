@@ -38,7 +38,10 @@ function getApplicationOrigin(c: Context) {
 }
 
 function getGoogleCallbackUrl(c: Context) {
-  return new URL(Paths.googleCallback, getApplicationOrigin(c)).toString();
+  return (
+    env.googleRedirectUri ||
+    new URL(Paths.googleCallback, getApplicationOrigin(c)).toString()
+  );
 }
 
 function getLoginUrl(error?: string) {
@@ -114,9 +117,8 @@ async function exchangeGoogleCode(
     }),
   });
   if (!response.ok) {
-    const detail = await response.text();
     console.error(
-      `[auth] Google token exchange failed (${response.status}): ${detail}`,
+      `[auth] Google token exchange failed (${response.status}).`,
     );
     throw new Error("Google token exchange failed.");
   }
@@ -194,6 +196,7 @@ export function createGoogleCallbackHandler() {
       const sessionToken = await signSessionToken({
         unionId: user.unionId,
         clientId: "google",
+        sessionVersion: user.sessionVersion,
       });
       setCookie(c, Session.cookieName, sessionToken, {
         ...getSessionCookieOptions(c.req.raw.headers),
@@ -221,6 +224,9 @@ export async function authenticateRequest(headers: Headers) {
   if (!user) {
     throw new Error("Session user no longer exists.");
   }
+  if ((claim.sessionVersion ?? 0) !== user.sessionVersion) {
+    throw new Error("Session token has been revoked.");
+  }
   return { user, authMethod: claim.clientId };
 }
 
@@ -232,6 +238,7 @@ export async function createEmailSessionCookie(email: string) {
   const token = await signSessionToken({
     unionId: user.unionId,
     clientId: "email_otp",
+    sessionVersion: user.sessionVersion,
   });
   return token;
 }
@@ -244,5 +251,6 @@ export async function createAdminSessionCookie(email: string) {
   return signSessionToken({
     unionId: user.unionId,
     clientId: "admin_password",
+    sessionVersion: user.sessionVersion,
   });
 }

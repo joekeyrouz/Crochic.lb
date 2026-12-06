@@ -10,7 +10,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { trpc } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc-client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 interface FormState {
